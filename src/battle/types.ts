@@ -6,7 +6,8 @@ export type Side = 0 | 1;
 export type Pair<T> = [T, T];
 export type Seed = number;
 export type Rule = 'standard' | 'ko';
-export type Phase = 'declaration' | 'execution' | 'effect' | 'result';
+export type Pace = 'normal' | 'fast';
+export type Phase = 'declaration' | 'reveal' | 'reasoning' | 'execution' | 'effect' | 'result';
 export interface Fighter { hp: number; ahp: number; points: number }
 export interface Submission { command: Command; at: number }
 export interface Damage { target: Side; amount: number; resource: 'hp' | 'ahp'; critical: boolean }

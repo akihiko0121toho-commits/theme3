@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0d1619" />
-    <title>天津爛漫｜戦闘試遊版</title>
+    <title>天津爛漫！｜戦闘試遊版</title>
   <style>
 
 
@@ -162,6 +162,98 @@ dialog::backdrop{background:#10181bba}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
 
+[hidden]{display:none!important}
+.normal-limits{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.normal-limits small{grid-column:1/-1;color:var(--muted)}
+.hero h1{font-size:clamp(2.25rem,10vw,8rem)}
+.match-triangles>.arena{height:clamp(120px,26vh,250px);--figure-size:.66}
+.phase-info{flex-wrap:wrap}
+.phase-info [data-action="skip"]{min-height:36px;padding:4px 8px;font-size:.76rem}
+.thinking-board{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(180px,.92fr);
+  grid-template-areas:"player cpu tendencies" "actions actions tendencies";
+  align-items:start;gap:8px 16px;margin-top:7px
+}
+.triangle-side{background:#121f23;border:1px solid #3d5051;border-radius:8px;min-width:0;--team:var(--left)}
+.triangle-side.team-0{grid-area:player}
+.triangle-side.team-1{grid-area:cpu;--team:var(--right)}
+.triangle-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:0 7px;padding:6px 9px 0;color:var(--team);font-size:.82rem}
+.triangle-status,.defense-declaration{font-size:.72rem}
+.defense-declaration{text-align:center;color:var(--team);padding:0 4px 6px}
+.triangle{width:min(100%,190px);aspect-ratio:1;margin:-1px auto -15px;position:relative;isolation:isolate}
+.orbit{position:absolute;inset:0;transform:rotate(var(--angle,0deg));transition:transform var(--rotation-ms) ease-in-out;pointer-events:none}
+.triangle-node{
+  display:grid;place-content:center;justify-items:center;gap:0;
+  position:absolute;left:50%;top:21%;width:clamp(43px,10vw,62px);aspect-ratio:1;min-height:0;padding:0;
+  border:2px solid #879b99;border-radius:50%;color:#f5eada;background:#223339;
+  transform:translate(-50%,-50%) rotate(var(--inverse-angle,0deg));
+  transition:transform var(--rotation-ms) ease-in-out;
+}
+button.triangle-node{pointer-events:auto}
+.triangle-node>strong{font-size:clamp(.88rem,3.2vw,1.4rem);line-height:1.05}
+.triangle-node>small{font-size:.64rem;line-height:1.2;font-variant-numeric:tabular-nums}
+.triangle-node kbd{font-size:.51rem;line-height:1.1}
+.triangle-node[data-rank="1"]{border:4px double #ebc77e}
+.triangle-node[data-rank="2"]{border:3px solid #a0b4b0}
+.triangle-node[data-rank="3"]{border:1px dashed #a0b4b0}
+.triangle-node[aria-pressed="true"]{outline:2px solid #fff0be;outline-offset:2px;background:#3e5048}
+.triangle-node:disabled{opacity:1;background:#253338;color:#bbc8c3}
+.triangle-node:focus-visible{outline:2px dashed #fff0be;outline-offset:3px}
+.declaration-mark{
+  display:none;position:absolute;z-index:2;right:-8px;bottom:-4px;
+  font-size:.55rem;color:var(--ink);background:var(--team);border-radius:3px;padding:1px 3px;font-weight:800;white-space:nowrap
+}
+.declared .declaration-mark{display:block}
+.node-glow{position:absolute;inset:-5px;border-radius:50%;box-shadow:0 0 14px 3px currentColor;opacity:0;pointer-events:none}
+[data-glow="player"] .node-glow{color:var(--left);opacity:.87}
+[data-glow="cpu"] .node-glow{color:var(--right);opacity:.86}
+.triangle-node.fading .node-glow{opacity:0;transition:opacity var(--fade-ms) ease-out}
+.triangle-edges{--fade-ms:0ms;position:absolute;inset:0;pointer-events:none;color:#a5b4ad}
+.triangle-edge{position:absolute;width:50.23%;height:2px;background:currentColor;opacity:.65;transform-origin:left center}
+.triangle-edge::after{content:"";position:absolute;right:24%;top:-3px;width:6px;height:6px;border-top:1px solid currentColor;border-right:1px solid currentColor;transform:rotate(45deg)}
+.edge-left{left:50%;top:21%;transform:rotate(120deg)}
+.edge-base{left:24.88%;top:64.5%}
+.edge-right{left:75.12%;top:64.5%;transform:rotate(-120deg)}
+.triangle-edges[data-step="0"] .edge-right,.triangle-edges[data-step="1"] .edge-base,
+.triangle-edges:is([data-step="2"],[data-step="3"]) .edge-left{opacity:1;box-shadow:0 0 11px currentColor;color:var(--left)}
+.triangle-edges[data-step="1"] .edge-base{color:var(--right)}
+.triangle-edges[data-step="3"] .edge-left{opacity:.65;box-shadow:none;color:#a5b4ad;transition:all var(--fade-ms) ease-out}
+.triangle-edges:is([data-step="0"],[data-step="1"],[data-step="2"]) .triangle-edge::before{
+  content:"";position:absolute;top:-2px;left:20%;width:20%;height:6px;opacity:0;border-radius:5px;background:linear-gradient(90deg,currentColor,transparent)
+}
+.triangle-edges[data-step="0"] .edge-right::before,.triangle-edges[data-step="1"] .edge-base::before,
+.triangle-edges[data-step="2"] .edge-left::before{opacity:1;animation:trace-edge var(--step-ms) ease-out both}
+@keyframes trace-edge{from{transform:translateX(210%)}to{transform:translateX(0)}}
+.triangle-actions{grid-area:actions;grid-template-columns:repeat(3,minmax(0,1fr))}
+.triangle-actions button{font-size:clamp(.67rem,2.4vw,.9rem)}
+#tendencies{grid-area:tendencies;min-width:0;background:#121f23;border:1px solid #3d5051;border-radius:8px;padding:7px 10px;color:var(--muted);font-size:.73rem}
+#tendencies h2{display:inline;margin-right:6px;font-size:.93rem;color:#f2e8d6}
+.match-rate{display:flex;align-items:center;gap:6px;margin-top:5px}
+.rate-ring{width:19px;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,#121f23 64%,transparent 67%),conic-gradient(var(--right) calc(var(--rate)*1turn),#394849 0)}
+.usage-list{list-style:none;margin:6px 0;padding:0;display:grid;gap:3px}
+.usage-list li{display:grid;align-items:center;grid-template-columns:4.8em minmax(10px,1fr) 3em;gap:5px}
+.usage-list strong{text-align:right;font-variant-numeric:tabular-nums}
+.usage-track{height:5px;background:#364849;border-radius:10px;overflow:hidden}
+.usage-track i{display:block;height:100%;width:calc(var(--rate)*100%);background:#9cb1aa}
+.most-used .usage-track i{background:var(--right)}
+.most-used strong{color:var(--right)}
+.recent-moves>div{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.move-pair{display:flex;gap:2px;align-items:center;border:1px solid var(--line);border-radius:3px;padding:0 3px;white-space:nowrap}
+.move-pair i{width:9px;border-top:2px solid var(--left)}
+.move-pair.different i{border-color:var(--right);border-top-style:dashed}
+.move-pair.expired i{border-color:var(--muted);border-top-style:dotted}
+@media(max-width:620px){
+  .thinking-board{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"player cpu" "actions actions" "tendencies tendencies";gap:5px}
+  .triangle{margin-bottom:-9px}
+  .triangle-heading{padding-inline:5px}
+  .triangle-node[aria-pressed="true"]{outline-offset:1px}
+  .usage-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}
+  .usage-list li{grid-template-columns:4em minmax(8px,1fr) 2.7em;gap:3px}
+  .match-triangles>.arena{height:clamp(105px,19vh,155px);--figure-size:.54}
+}
+@media(prefers-reduced-motion:reduce){.orbit,.triangle-node,.triangle-node .node-glow{transition:none!important}}
+
 </style>
   </head>
   <body>
@@ -175,16 +267,32 @@ const { validateParameters, validSeed } = load("config/validate.ts");
 const { planCpu,          } = load("cpu/basic.ts");
 const { applyVerdict, matchOutcome, resolveTurn, turnLimit } = load("battle/engine.ts");
 const { seededRandom } = load("battle/random.ts");
-                                                                                                          
+const { isAttack,                                                                                                                                 } = load("battle/types.ts");
 
                                                                                
+                                              
+
+                               
+                          
+           
+             
+              
+                       
+                                 
+                                      
+                          
+ 
                           
                
                                  
                                       
                    
                           
+                                                                                           
                                                                          
+                                                     
+                                           
+                         
  
 
 class Battle {
@@ -196,6 +304,14 @@ class Battle {
           started = 0;
           declarationsCompletedAt                = null;
           executionDeadline = Infinity;
+          executionStarted                = null;
+          revealUntil = 0;
+          animationUntil = 0;
+          normalExpired = false;
+          deadlineReached                             = { declaration: [false, false], execution: [false, false] };
+           pace      ;
+           triangleUI         ;
+           multiplierDifference         ;
           effectDeadline                = null;
           selection                 = null;
           declarations                          = [null, null];
@@ -207,11 +323,15 @@ class Battle {
                    turns            = [];
 
   constructor(config            , options              ) {
-    const errors = validateParameters(config);
+    this.pace = options.pace ?? 'fast';
+    this.triangleUI = options.triangleUI ?? (this.pace === 'normal' && config.thinkingUI.enabled);
+    this.multiplierDifference = options.multiplierDifference ?? (this.pace === 'normal' && config.commandMultipliersEnabled);
+    this.config = structuredClone({ ...config, normal: options.normalLimits ?? config.normal });
+    const errors = validateParameters(this.config);
     if (!validSeed(options.seed)) errors.push('乱数シードは0〜4294967295の整数にしてください。');
     if (errors.length) throw new Error(errors.join('\n'));
-    this.config = structuredClone(config);
-    this.options = structuredClone(options);
+    if (!this.multiplierDifference) this.config.character.multipliers = { ATT: 1, FNT: 1, CNT: 1 };
+    this.options = structuredClone({ ...options, pace: this.pace, triangleUI: this.triangleUI, multiplierDifference: this.multiplierDifference });
     this.random = seededRandom(options.seed);
     const initial = { hp: config.character.maxHP, ahp: config.weapon.maxAHP, points: 0 };
     this.fighters = [{ ...initial }, { ...initial }];
@@ -222,41 +342,82 @@ class Battle {
     return this.started + this.config.rules.declarationLimitMs;
   }
 
+          get phase()        {
+    if (this.outcome) return 'result';
+    if (this.effectDeadline !== null) return 'effect';
+    if (this.pace === 'fast') return this.declarations[0] ? 'execution' : 'declaration';
+    if (this.declarationsCompletedAt === null) return 'declaration';
+    if (this.executionStarted !== null) return 'execution';
+    return this.now < this.revealUntil ? 'reveal' : 'reasoning';
+  }
+
+          get normalDeadline() {
+    if (this.normalExpired) return Infinity;
+    const declaration = this.declarationsCompletedAt === null;
+    const limit = this.config.normal[declaration ? 'declarationLimitMs' : 'executionLimitMs'];
+    return limit === null ? Infinity : (declaration ? this.started : this.executionStarted ) + limit;
+  }
+
   get view() {
     const last = this.turns.at(-1);
-    const phase        = this.outcome ? 'result' : this.effectDeadline !== null ? 'effect'
-      : this.declarations[0] ? 'execution' : 'declaration';
+    const phase = this.phase;
+    const normal = this.pace === 'normal';
+    const inputPhase = phase === 'declaration' || phase === 'execution';
+    const submitted = phase === 'declaration' ? this.declarations : this.executions;
+    const inputLocked = !inputPhase || Boolean(normal ? submitted[0] : this.executions[0]);
+    const visibleDeclarations = normal && this.declarationsCompletedAt === null ? [null, null] : this.declarations;
     const firstExecution = this.executions[0] ?? this.executions[1];
     const executionDisplayDeadline = this.cpuExecution
       ? Math.min(this.executionDeadline, this.declarationsCompletedAt === null ? this.declarationDeadline : Infinity)
       : this.declarationDeadline;
-    const deadline = phase === 'declaration' ? this.declarationDeadline : phase === 'execution'
-      ? executionDisplayDeadline : this.effectDeadline ?? this.now;
-    const inputStart = phase === 'execution' ? firstExecution?.at ?? this.declarationsCompletedAt
-      ?? this.declarations[0]?.at ?? this.started : this.started;
+    const deadline = normal && inputPhase ? this.normalDeadline : phase === 'declaration'
+      ? this.declarationDeadline : phase === 'execution' ? executionDisplayDeadline : this.effectDeadline ?? this.now;
+    const inputStart = phase !== 'execution' ? this.started : normal ? this.executionStarted 
+      : firstExecution?.at ?? this.declarationsCompletedAt ?? this.declarations[0]?.at ?? this.started;
     return {
       phase, turn: this.turn, maxTurn: turnLimit(this.config, this.options.rule),
       time: this.now, remaining: Math.max(0, deadline - this.now),
       inputWindow: deadline - inputStart,
       selection: this.selection, maxHP: this.config.character.maxHP, maxAHP: this.config.weapon.maxAHP,
       picked: this.executions.map(Boolean),
-      declarations: this.declarations.map(move => move?.command ?? null),
+      declarations: visibleDeclarations.map(move => move?.command ?? null),
+      confirmed: submitted.map(Boolean), inputLocked,
+      expired: normal && this.normalExpired,
+      pace: this.pace, multipliers: { ...this.config.character.multipliers },
+      thinkingUI: { ...this.config.thinkingUI,
+        rotationDurationMs: this.options.reducedMotion ? 0 : this.config.thinkingUI.rotationDurationMs },
+      reasoningElapsed: Math.max(0, this.now - this.revealUntil),
+      completedTurns: this.completedTurnCount,
+      historyDisplayCount: this.config.rules.historyDisplayCount,
       fighters: this.fighters.map(fighter => ({ ...fighter })),
       outcome: this.outcome, result: phase === 'effect' || phase === 'result' ? last : null,
-      cpuHistory: this.config.rules.historyDisplayCount > 0
-        ? this.turns.flatMap(turn => turn.executions[1] ? [turn.executions[1].command] : []).slice(-this.config.rules.historyDisplayCount) : [],
+      cpuHistory: !this.triangleUI && this.config.rules.historyDisplayCount > 0
+        ? (normal ? this.completedTurns : this.turns).flatMap(turn => turn.executions[1]
+          ? [turn.executions[1].command] : []).slice(-this.config.rules.historyDisplayCount) : [],
     };
   }
 
-  exportLog(interrupted = false) {
+          get completedTurnCount() {
+    return this.turns.length - Number(this.effectDeadline !== null && !this.outcome);
+  }
+
+  get completedTurns()                     {
+    return this.turns.slice(0, this.completedTurnCount);
+  }
+
+  exportLog(interrupted = false, wallTimeMs = this.now) {
     return structuredClone({
-      stage: 1, options: this.options, parameters: this.config, activeTimeMs: this.now,
+      stage: 1, logVersion: 2, options: this.options, parameters: this.config, activeTimeMs: this.now, wallTimeMs,
       interrupted, outcome: this.outcome, turns: this.turns,
     });
   }
 
-  advance(at        , input                                             = {}) {
+  advance(at        , input        = {}) {
     if (!Number.isFinite(at) || at < this.now) throw new Error('戦闘時刻は単調増加にしてください。');
+    if (this.pace === 'normal') {
+      this.advanceNormal(at, input);
+      return;
+    }
     this.drain(at, false);
     if (!this.outcome) this.now = at;
     if (!this.outcome && this.effectDeadline === null) {
@@ -271,6 +432,87 @@ class Battle {
       }
     }
     this.drain(at, true);
+  }
+
+          advanceNormal(at        , input       ) {
+    const phase = this.phase;
+    const turn = this.turn;
+    this.drainNormal(at, false);
+    if (this.outcome) return;
+    this.now = at;
+    if (turn === this.turn && phase === this.phase) {
+      if (input.skip && (phase === 'reveal' || phase === 'reasoning')) {
+        this.animationUntil = at;
+      } else if (phase === 'declaration' || phase === 'execution') {
+        const submissions = phase === 'declaration' ? this.declarations : this.executions;
+        if (!submissions[0]) {
+          if (input.selection) this.selection = input.selection;
+          if (input.confirm && this.selection) {
+            submissions[0] = { command: this.selection, at };
+            this.selection = null;
+          }
+        }
+      }
+    }
+    this.drainNormal(at, true);
+  }
+
+          drainNormal(target        , inclusive         ) {
+    const reached = (time        ) => inclusive ? time <= target : time < target;
+    while (!this.outcome) {
+      if (this.effectDeadline !== null) {
+        if (!reached(this.effectDeadline)) return;
+        this.now = this.effectDeadline;
+        this.finishEffect();
+        continue;
+      }
+      if (this.declarationsCompletedAt !== null && this.executionStarted === null) {
+        if (!reached(this.animationUntil)) return;
+        this.now = this.animationUntil;
+        this.executionStarted = this.now;
+        this.cpuExecution = planCpu(this.options.cpu, 'execution', this.now, this.config, this.random);
+        continue;
+      }
+      const declaration = this.declarationsCompletedAt === null;
+      const phase = declaration ? 'declaration' : 'execution';
+      const submissions = declaration ? this.declarations : this.executions;
+      const cpu = declaration ? this.cpuDeclaration : this.cpuExecution ;
+      const deadline = this.normalDeadline;
+      const next = Math.min(
+        submissions[1] ? Infinity : cpu.at,
+        deadline,
+        submissions[0] && submissions[1] ? Math.max(submissions[0].at, submissions[1].at) : Infinity,
+      );
+      if (!reached(next)) return;
+      this.now = next;
+      if (!submissions[1] && cpu.at <= next) submissions[1] = cpu;
+      if (next === deadline) {
+        this.normalExpired = true;
+        if (!submissions[1]) {
+          this.deadlineReached[phase][1] = true;
+          submissions[1] = { command: cpu.command, at: next };
+        }
+        if (!submissions[0]) {
+          this.deadlineReached[phase][0] = true;
+          if (this.selection) submissions[0] = { command: this.selection, at: next };
+          this.selection = null;
+        }
+      }
+      if (!submissions[0] || !submissions[1]) continue;
+      const completedAt = Math.max(submissions[0].at, submissions[1].at);
+      if (!declaration) {
+        this.resolve(completedAt);
+        continue;
+      }
+      const ui = this.config.thinkingUI;
+      const animate = this.triangleUI && !this.options.reducedMotion;
+      const rotates = submissions.some(move => move && isAttack(move.command));
+      const hasChain = animate && ui.reasoningEnabled && ui.reasoningStepMs > 0 && isAttack(submissions[1].command);
+      this.declarationsCompletedAt = completedAt;
+      this.revealUntil = completedAt + (animate ? (rotates ? ui.rotationDurationMs : 0) + ui.declarationHighlightMs : 0);
+      this.animationUntil = this.revealUntil + (hasChain ? ui.reasoningStepMs * 3 + ui.highlightFadeMs : 0);
+      this.normalExpired = false;
+    }
   }
 
           drain(target        , inclusive         ) {
@@ -291,10 +533,17 @@ class Battle {
       if (inclusive ? next > target : next >= target) return;
       this.now = next;
       // 同時刻の入力を処理してから、期限による判定を行う。
-      if (next === playerDeclarationAt) this.submitDeclaration(0, { command: this.selection ?? this.config.rules.defaultDeclaration, at: next });
-      else if (next === cpuDeclarationAt) this.submitDeclaration(1, { command: this.cpuDeclaration.command, at: next });
+      if (next === playerDeclarationAt) {
+        this.deadlineReached.declaration[0] = true;
+        this.submitDeclaration(0, { command: this.selection ?? this.config.rules.defaultDeclaration, at: next });
+      }
+      else if (next === cpuDeclarationAt) {
+        this.deadlineReached.declaration[1] = this.cpuDeclaration.at > next;
+        this.submitDeclaration(1, { command: this.cpuDeclaration.command, at: next });
+      }
       else if (next === cpuExecutionAt && this.cpuExecution) this.execute(1, this.cpuExecution);
       else if (!this.executions.some(Boolean) && this.cpuExecution) {
+        this.deadlineReached.execution[1] = true;
         this.execute(1, { command: this.cpuExecution.command, at: next });
       } else this.resolve(next);
     }
@@ -328,12 +577,25 @@ class Battle {
           resolve(at        ) {
     const [player, cpu] = this.declarations;
     if (!player || !cpu) throw new Error('公開宣言がありません。');
-    const verdict = resolveTurn([player.command, cpu.command], this.executions, this.config, this.random);
-    this.fighters = applyVerdict(this.fighters, verdict);
+    const normal = this.pace === 'normal';
+    const verdict = resolveTurn([player.command, cpu.command], this.executions, this.config, this.random, {}, !normal);
+    const before = this.fighters;
+    this.fighters = applyVerdict(before, verdict);
+    const declarationEnd = Math.max(player.at, cpu.at);
+    const executionStart = this.executionStarted ?? Math.min(player.at, cpu.at);
+    const [left, right] = this.executions;
+    if (verdict.kind === 'timeout') this.deadlineReached.execution[left ? 1 : 0] = true;
     this.turns.push({
       turn: this.turn, declarations: [player, cpu], executions: this.executions, verdict, fighters: this.fighters,
-      durationMs: { declaration: Math.max(player.at, cpu.at) - this.started,
-        execution: at - Math.min(player.at, cpu.at), effect: this.config.rules.effectDurationMs },
+      durationMs: { declaration: declarationEnd - this.started, execution: at - executionStart,
+        thinking: normal ? executionStart - declarationEnd : 0, effect: this.config.rules.effectDurationMs },
+      inputMs: { declaration: [player.at - this.started, cpu.at - this.started],
+        execution: [left ? left.at - (this.executionStarted ?? player.at) : null,
+          right ? right.at - (this.executionStarted ?? cpu.at) : null] },
+      deadlineReached: this.deadlineReached,
+      declarationMatches: [left ? player.command === left.command : null, right ? cpu.command === right.command : null],
+      changes: [0, 1].map(side => ({ hp: this.fighters[side].hp - before[side].hp,
+        ahp: this.fighters[side].ahp - before[side].ahp, points: this.fighters[side].points - before[side].points }))                 ,
     });
     this.effectDeadline = at + this.config.rules.effectDurationMs;
   }
@@ -346,6 +608,9 @@ class Battle {
     this.effectDeadline = null;
     this.declarationsCompletedAt = null;
     this.executionDeadline = Infinity;
+    this.executionStarted = null;
+    this.normalExpired = false;
+    this.deadlineReached = { declaration: [false, false], execution: [false, false] };
     this.selection = null;
     this.declarations = [null, null];
     this.executions = [null, null];
@@ -367,7 +632,7 @@ const beats                         = { ATT: 'FNT', FNT: 'CNT', CNT: 'ATT' };
 
 function resolveTurn(
   declarations               , executions                         , p            ,
-  random              , overrides                = {},
+  random              , overrides                = {}, firstBonusEnabled = true,
 )          {
   const [left, right] = executions;
   const verdict          = { kind: 'neutral', winner: null, first: null, firstBonus: 0, points: [0, 0], damage: [] };
@@ -379,13 +644,14 @@ function resolveTurn(
     if (!left && !right) verdict.kind = 'idle';
     else {
       verdict.kind = 'timeout';
+      if (!firstBonusEnabled) return verdict;
       verdict.first = left ? 0 : 1;
       award(verdict.first);
     }
     return verdict;
   }
 
-  if (left.at !== right.at) {
+  if (firstBonusEnabled && left.at !== right.at) {
     verdict.first = left.at < right.at ? 0 : 1;
     verdict.firstBonus = p.damage.maxFirstBonus * clamp(Math.abs(left.at - right.at) / p.rules.secondInputGraceMs, 0, 1);
   }
@@ -471,7 +737,35 @@ function matchOutcome(fighters               , turn        , p            , rule
   return { winner: difference === 0 ? null : difference > 0 ? 0 : 1, reasons: ['判定'] };
 }
 
-return {resolveTurn, applyVerdict, turnLimit, matchOutcome};
+return {beats, resolveTurn, applyVerdict, turnLimit, matchOutcome};
+},
+"battle/history.ts": (load) => {
+const { commands,              } = load("battle/types.ts");
+                                               
+
+function cpuTendencies(completed                    , window               , visible        ) {
+  const sample = window === null ? completed : completed.slice(-window);
+  const counts = Object.fromEntries(commands.map(command => [command, 0]))                           ;
+  let matches = 0;
+  let compared = 0;
+  let total = 0;
+  for (const turn of sample) {
+    const execution = turn.executions[1];
+    if (!execution || turn.deadlineReached.execution[1]) continue;
+    counts[execution.command] += 1;
+    total += 1;
+    if (turn.deadlineReached.declaration[1]) continue;
+    compared += 1;
+    if (turn.declarations[1].command === execution.command) matches += 1;
+  }
+  return { counts, total, matches, compared, history: visible ? completed.slice(-visible).map(turn => ({
+    declaration: turn.declarations[1].command,
+    execution: turn.executions[1]?.command ?? null,
+    expired: turn.deadlineReached.declaration[1] || turn.deadlineReached.execution[1],
+  })) : [] };
+}
+
+return {cpuTendencies};
 },
 "battle/random.ts": (load) => {
 function seededRandom(seed        )               {
@@ -493,7 +787,8 @@ const commands = [...attacks, 'STP', 'GRD']         ;
                              
                           
                                      
-                                                                      
+                                     
+                                                                                               
                                                                     
                                                             
                                                                                                    
@@ -533,12 +828,32 @@ const parameters = {
     secondInputGraceMs: 1300, // 暫定。先手確定後の後手猶予ミリ秒
     effectDurationMs: 700, // 暫定。結果演出のミリ秒
     defaultDeclaration: 'GRD'           , // 暫定。宣言を未選択で時間切れにした時の手
-    historyDisplayCount: 5, // 暫定。画面に表示するCPUの直近実行数
+    historyDisplayCount: 5, // 仮。画面に表示するCPUの直近履歴件数。0で非表示
   },
+  // ===== 通常戦闘・思考時間 =====
+  normal: {
+    declarationLimitMs: null                 , // 仮。宣言受付（ms）。nullは無制限。大きいほど長く考えられる
+    executionLimitMs: null                 , // 仮。実行受付（ms）。nullは無制限。公開・択演出は時間に含めない
+  },
+  // ===== 思考支援UI・演出 =====
+  thinkingUI: {
+    enabled: true, // 仮。通常戦闘で三角形UIを初期表示する
+    rotationDurationMs: 300, // 仮。回転時間（ms）。増やすとゆっくり回る
+    declarationHighlightMs: 250, // 仮。宣言強調時間（ms）。増やすと長く点灯する
+    reasoningEnabled: true, // 仮。相手側の択展開を有効にする
+    reasoningStepMs: 350, // 仮。各択の強調時間（ms）。増やすと一手ずつ追いやすい
+    highlightFadeMs: 200, // 仮。発光が消えるまでの時間（ms）
+    showMultiplierRank: true, // 仮。実倍率の順位をリングで区別する
+    showDeclarationMatchRate: true, // 仮。宣言一致率と件数を表示する
+    showCommandUsageRate: true, // 仮。実行したコマンドの使用率を表示する
+    historyWindowTurns: null                 , // 仮。集計する直近ターン数。nullは試合全体
+    resetRotationEachTurn: true, // 仮。ターン開始時に初期の向きに戻す
+  },
+  commandMultipliersEnabled: true, // 仮。通常戦闘で倍率差を初期適用する。無効なら全手1.0
   // ===== キャラクター・武器 =====
   character: {
     maxHP: 100, // 暫定。初期・最大HP。増やすとKOしにくい
-    multipliers: { ATT: 1, FNT: 1, CNT: 1 }                                 , // 暫定。攻撃三手のHPダメージ倍率
+    multipliers: { ATT: 1.5, FNT: 1, CNT: 0.8 }                                 , // 仮。攻撃・虚撃・反撃のHPダメージ倍率。大きいほど同条件のHPダメージが増える
     criticalRate: 0.10, // 暫定。ダメージイベントごとの会心確率
   },
   weapon: {
@@ -598,6 +913,17 @@ function validateParameters(p            )           {
   const count = (key        , value        , min        ) =>
     check(key, Number.isSafeInteger(value) && value >= min, `${min}以上の整数`);
   const chance = (key        , value        ) => check(key, Number.isFinite(value) && value >= 0 && value <= 1, '0〜1の数値');
+  for (const [key, value] of Object.entries(p.normal)) {
+    if (value !== null) finite(`normal.${key}（通常戦闘の受付時間）`, value, 0);
+  }
+  for (const key of ['rotationDurationMs', 'declarationHighlightMs', 'reasoningStepMs', 'highlightFadeMs']         ) {
+    finite(`thinkingUI.${key}（思考演出時間）`, p.thinkingUI[key], 0);
+  }
+  for (const key of ['enabled', 'reasoningEnabled', 'showMultiplierRank', 'showDeclarationMatchRate', 'showCommandUsageRate', 'resetRotationEachTurn']         ) {
+    check(`thinkingUI.${key}`, typeof p.thinkingUI[key] === 'boolean', 'trueかfalse');
+  }
+  if (p.thinkingUI.historyWindowTurns !== null) count('thinkingUI.historyWindowTurns（集計期間）', p.thinkingUI.historyWindowTurns, 1);
+  check('commandMultipliersEnabled（倍率差）', typeof p.commandMultipliersEnabled === 'boolean', 'trueかfalse');
   const r = p.rules;
   finite('rules.targetBattleSeconds（目標秒数）', r.targetBattleSeconds, 0, true);
   count('rules.standardMaxTurns（標準ターン上限）', r.standardMaxTurns, 1);
@@ -768,12 +1094,13 @@ return {controlLabel, padLabel, Controls};
 const { parameters,             } = load("config/parameters.ts");
 const { validateParameters, validSeed } = load("config/validate.ts");
 const { Battle,                                    } = load("battle/controller.ts");
-const { commands,                         } = load("battle/types.ts");
+const { commands, isAttack,                                    } = load("battle/types.ts");
 const { Controls, controlLabel, padLabel } = load("input/controls.ts");
 const { arenaMarkup, renderArena } = load("ui/arena.ts");
+const { formatMultiplier, names, renderTendencies, TriangleDisplay, triangleMarkup } = load("ui/commands.ts");
 
 const app = document.querySelector             ('#app') ;
-const names                          = { ATT: 'アタック', FNT: 'フェイント', CNT: 'カウンター', STP: 'ステップ', GRD: 'ガード' };
+const gameTitle = '天津爛漫！';
 const errors = validateParameters(parameters);
 if (errors.length) {
   const title = document.createElement('h1');
@@ -793,6 +1120,9 @@ function setup() {
   let lastLog                                         = null;
   let paused = false;
   let gameTime = 0;
+  let wallStart = 0;
+  let triangleDisplay = new TriangleDisplay();
+  let renderedTurns = -1;
   let frameTime = performance.now();
   let lastRender = '';
   let padMessage = '';
@@ -800,6 +1130,12 @@ function setup() {
   let mode                        = 'versus';
   const cpuByMode                                          = { versus: 'random', training: 'fixed' };
   let selectedRule       = 'standard';
+  let selectedPace       = 'normal';
+  let selectedUI = 'default';
+  let selectedMultipliers = 'default';
+  let normalLimits = { ...parameters.normal };
+  const selectOption = (value        , label        , selected        ) =>
+    `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`;
   let selectedSeed = parameters.defaultSeed;
   let fixedDeclaration          = 'ATT';
   let fixedExecution          = 'ATT';
@@ -816,7 +1152,7 @@ function setup() {
   });
 
   function shell(content        ) {
-    app.innerHTML = `<header class="masthead"><button class="brand" data-action="home" type="button">天津爛漫</button><span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
+    app.innerHTML = `<header class="masthead"><button class="brand" data-action="home" type="button">${gameTitle}</button><span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
     $('#pad-status').textContent = padMessage;
   }
 
@@ -825,7 +1161,7 @@ function setup() {
     paused = false;
     controls.releasePad();
     shell(`<section class="hero">${arenaMarkup()}
-      <div class="hero-content"><h1>天津爛漫</h1><p>相手の宣言を読み、五つの手で勝負を決める。</p>
+      <div class="hero-content"><h1>${gameTitle}</h1><p>相手の宣言を読み、五つの手で勝負を決める。</p>
       <button class="primary" data-action="modes" type="button">試遊を始める <span aria-hidden="true">›</span></button></div></section>`);
   }
 
@@ -852,8 +1188,27 @@ function setup() {
     shell(`<section class="menu"><button class="text-button" type="button" data-action="modes">‹ モード選択</button>
       <h1>${mode === 'versus' ? '通常対戦' : 'トレーニング'}</h1>
       <form id="match-settings" class="settings">
-        <label>ルール<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
+        <label>進行方式<select name="pace">
+          ${selectOption('normal', '通常・双方の確定後に公開', selectedPace)}
+          ${selectOption('fast', '高速・即時公開／先手補正あり', selectedPace)}
+        </select></label>
+        <label>決着条件<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
         <option value="ko" ${selectedRule === 'ko' ? 'selected' : ''}>KO系（${parameters.rules.koMaxTurns ?? '上限なし'}）</option></select></label>
+        <label>コマンド画面<select name="ui">
+          ${selectOption('default', '進行方式の既定', selectedUI)}
+          ${selectOption('triangle', '三角形', selectedUI)}
+          ${selectOption('classic', '従来のボタン列', selectedUI)}
+        </select></label>
+        <label>攻撃系のHP倍率<select name="multipliers">
+          ${selectOption('default', '進行方式の既定', selectedMultipliers)}
+          ${selectOption('different', '設定した倍率を適用', selectedMultipliers)}
+          ${selectOption('equal', '全手1.0倍', selectedMultipliers)}
+        </select></label>
+        <div class="normal-limits" ${selectedPace === 'fast' ? 'hidden' : ''}>
+          <label>宣言の制限（秒）<input name="declarationLimit" type="number" min="0" step="any" placeholder="無制限" value="${normalLimits.declarationLimitMs === null ? '' : normalLimits.declarationLimitMs / 1000}"></label>
+          <label>実行の制限（秒）<input name="executionLimit" type="number" min="0" step="any" placeholder="無制限" value="${normalLimits.executionLimitMs === null ? '' : normalLimits.executionLimitMs / 1000}"></label>
+          <small>空欄は無制限。期限に未選択なら選び直せます。</small>
+        </div>
         <label>対戦相手<select id="cpu-choice" name="cpu">
         <option value="random" ${fixed ? '' : 'selected'}>ランダム</option>
         <option value="fixed" ${fixed ? 'selected' : ''}>固定手</option>
@@ -865,8 +1220,8 @@ function setup() {
         <div class="actions"><button class="primary" type="submit">対戦開始</button>${back}</div>
       </form>
       <details open><summary>操作と勝敗</summary>
-        <p>宣言は確定した時点で公開され、すぐに実行を選べます。実行内容は判定まで伏せられます。</p>
-        <p>攻撃は アタック → フェイント → カウンター → アタック の順で勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
+        <p>通常戦闘は双方の宣言を同時に公開し、択の演出後に実行を受け付けます。高速戦闘は宣言を各自の確定時に公開し、すぐに実行を選べます。</p>
+        <p>攻撃 → 虚撃 → 反撃 → 攻撃 の順に、矢印の先の手に勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
         <p>HPが0になるとKO、武器耐久（AHP）が0になると武器破壊で決着します。標準ルールで上限まで進んだ場合は、判定ポイントで勝敗が決まります。</p>
       </details>
       ${lastLog ? '<button type="button" data-action="export">直前の対戦ログを保存</button>' : ''}
@@ -880,6 +1235,12 @@ function setup() {
         field.querySelector('select') .disabled = !fixedSelected;
       }
     });
+    $('select[name="pace"]').addEventListener('change', event => {
+      const fast = (event.currentTarget                     ).value === 'fast';
+      $('.normal-limits').hidden = fast;
+      for (const input of app.querySelectorAll                  ('.normal-limits input')) input.disabled = fast;
+    });
+    for (const input of app.querySelectorAll                  ('.normal-limits input')) input.disabled = selectedPace === 'fast';
     $('#match-settings').addEventListener('submit', event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget                   );
@@ -888,6 +1249,18 @@ function setup() {
         $('#form-error').textContent = '乱数シードを整数で入力してください。';
         return;
       }
+      selectedPace = form.get('pace') === 'fast' ? 'fast' : 'normal';
+      selectedUI = String(form.get('ui'));
+      selectedMultipliers = String(form.get('multipliers'));
+      if (selectedPace === 'normal') {
+        const milliseconds = (key        ) => form.get(key) === '' ? null : Number(form.get(key)) * 1000;
+        const limits = { declarationLimitMs: milliseconds('declarationLimit'), executionLimitMs: milliseconds('executionLimit') };
+        if (Object.values(limits).some(limit => limit !== null && (!Number.isFinite(limit) || limit < 0))) {
+          $('#form-error').textContent = '受付時間には0秒以上の有限値を入力してください。';
+          return;
+        }
+        normalLimits = limits;
+      }
       selectedRule = form.get('rule') === 'ko' ? 'ko' : 'standard';
       selectedSeed = seed;
       const fixedSelected = form.get('cpu') === 'fixed';
@@ -895,7 +1268,11 @@ function setup() {
         fixedDeclaration = form.get('declare')           ;
         fixedExecution = form.get('execute')           ;
       }
-      start({ rule: selectedRule, seed, cpu: fixedSelected
+      start({ rule: selectedRule, seed, pace: selectedPace, normalLimits,
+        triangleUI: selectedUI === 'default' ? undefined : selectedUI === 'triangle',
+        multiplierDifference: selectedMultipliers === 'default' ? undefined : selectedMultipliers === 'different',
+        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        cpu: fixedSelected
         ? { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } : { kind: 'random' } });
     });
   }
@@ -909,39 +1286,61 @@ function setup() {
   function start(options              ) {
     lastOptions = options;
     battle = new Battle(parameters, options);
+    const view = battle.view;
+    const triangle = battle.triangleUI;
+    triangleDisplay = new TriangleDisplay();
+    renderedTurns = -1;
+    wallStart = performance.now();
     controls.releasePad();
     paused = false;
     gameTime = 0;
     frameTime = performance.now();
     lastRender = '';
     notice = '';
-    shell(`<section class="match">
+    shell(`<section class="match ${triangle ? 'match-triangles' : ''}">
       <div class="match-head">${fighter(0, 'あなた')}<div class="turn"><span>ターン</span><strong id="turn"></strong>
       <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
-      <div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>
+      ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
       ${arenaMarkup()}
       <section class="command-panel" aria-label="戦闘操作">
-        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time></div>
+        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time>
+          ${triangle && battle.pace === 'normal' ? '<button type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}</div>
         <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
-        <div class="command-row">${commands.map((command, index) => `<button type="button" data-command="${command}" aria-pressed="false">
-          <strong>${names[command]}</strong><span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span>
-          <span class="command-type">${index < 3 ? '攻撃' : '防御'}</span></button>`).join('')}
-          <button class="primary confirm" type="button" data-action="confirm"><strong>決定</strong><span><kbd>${label('CONFIRM')}</kbd> <small>${pad('CONFIRM')}</small></span></button>
-        </div>
-        <p id="history"></p>
+        ${triangle ? `<div class="thinking-board">${triangleMarkup(0, view, label)}${triangleMarkup(1, view, label)}
+          <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
+          <div class="command-row triangle-actions">${commandButtons(true)}</div>
+        </div>` : `<div class="command-row">${commandButtons(false)}</div>
+          <p id="history"></p>`}
       </section>
       <dialog id="pause-dialog"><h2>一時停止</h2><div class="actions">
       <button class="primary" data-action="resume" type="button" autofocus>再開</button>
       <button data-action="interrupt" type="button">中断して設定へ</button></div></dialog></section>`);
     $('#pause-dialog').addEventListener('cancel', event => event.preventDefault());
-    renderBattle(battle.view);
+    renderBattle(view);
+
+    function commandButtons(defenseOnly         ) {
+      return commands.filter(command => !defenseOnly || !isAttack(command)).map(command =>
+        `<button type="button" data-command="${command}" aria-pressed="false">
+          <strong>${names[command]}${isAttack(command) ? ` <small>${formatMultiplier(view.multipliers[command])}</small>` : ''}</strong>
+          <span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span></button>`).join('') +
+        `<button class="primary confirm" type="button" data-action="confirm"><strong>決定</strong><span><kbd>${label('CONFIRM')}</kbd> <small>${pad('CONFIRM')}</small></span></button>`;
+    }
   }
 
   function renderBattle(view            ) {
+    const animating = view.phase === 'reveal' || view.phase === 'reasoning';
+    const timed = (view.phase === 'declaration' || view.phase === 'execution') && Number.isFinite(view.remaining);
     const remaining = $('#remaining');
-    remaining.textContent = view.phase === 'effect' ? '' : `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`;
-    $                     ('#countdown').value = view.phase === 'effect' ? 0 : view.remaining / Math.max(1, view.inputWindow);
-    const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.selection, view.declarations, view.result?.turn]);
+    remaining.textContent = timed ? `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`
+      : view.expired ? '期限到達' : animating || view.phase === 'effect' ? '' : '無制限';
+    const countdown = $                     ('#countdown');
+    countdown.hidden = !timed;
+    if (timed) countdown.value = view.remaining / Math.max(1, view.inputWindow);
+    const skip = app.querySelector                   ('[data-action="skip"]');
+    if (skip) skip.hidden = !animating;
+    const step = view.phase === 'reasoning' ? Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs) : -1;
+    const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.confirmed, view.selection,
+      view.declarations, view.result?.turn, view.expired, step]);
     if (snapshot === lastRender) return;
     lastRender = snapshot;
     $('#turn').textContent = view.maxTurn === null ? `${view.turn} / 上限なし` : `${view.turn} / ${view.maxTurn}`;
@@ -954,27 +1353,39 @@ function setup() {
       }
       $(`#pts-${side}`).textContent = `${fighter.points} 点`;
       const declaration = view.declarations[side];
-      $(`#declaration-${side}`).textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration] : '受付中'}`;
+      const text = app.querySelector(`#declaration-${side}`);
+      if (text) text.textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration]
+        : view.pace === 'normal' && view.confirmed[side] ? '確定・待機' : '受付中'}`;
     });
-    const phaseLabels = { declaration: '宣言', execution: '実行', effect: '判定', result: '終了' };
+    const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
     $('#phase').textContent = phaseLabels[view.phase];
     $('#lock').textContent = view.phase === 'effect' && view.result
       ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
-      : view.picked.some(Boolean)
-        ? view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定'
-        : '手を選んで決定';
+      : view.phase === 'reasoning' ? '仮の読み合い'
+      : animating ? '双方の宣言を公開'
+      : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
+        : view.expired ? '手を選んで決定してください' : '手を選んで決定')
+      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
     for (const button of app.querySelectorAll                   ('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
-      button.disabled = view.phase === 'effect' || view.picked[0];
+      button.disabled = view.inputLocked;
     }
-    $                   ('[data-action="confirm"]').disabled = view.phase === 'effect' || view.picked[0] || !view.selection;
-    $('#history').textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
+    $                   ('[data-action="confirm"]').disabled = view.inputLocked || !view.selection;
+    const history = app.querySelector('#history');
+    if (history) history.textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
+    else {
+      triangleDisplay.render(app, view);
+      if (battle && view.completedTurns !== renderedTurns) {
+        renderedTurns = view.completedTurns;
+        renderTendencies($('#tendencies'), battle.completedTurns, view, view.historyDisplayCount);
+      }
+    }
     renderArena(app, view);
   }
 
   function result() {
     if (!battle) return;
-    lastLog = battle.exportLog();
+    lastLog = battle.exportLog(false, performance.now() - wallStart);
     const { winner, reasons } = lastLog.outcome ;
     const ending = winner === 0 ? 'あなたの勝利' : winner === 1 ? 'CPUの勝利' : '引き分け';
     const final = battle.view.fighters;
@@ -1000,14 +1411,14 @@ function setup() {
   }
 
   function abort() {
-    if (battle) lastLog = battle.exportLog(true);
+    if (battle) lastLog = battle.exportLog(true, performance.now() - wallStart);
     notice = lastLog?.interrupted ? '対戦を中断しました。ここから直前のログを保存できます。' : '';
     settings();
   }
 
   function exportLog() {
     if (!lastLog) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(lastLog, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...lastLog, commandNames: names }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `tenshin-ranman-${lastLog.options.seed}.json`;
@@ -1029,6 +1440,11 @@ function setup() {
       case 'settings': settings(); break;
       case 'rematch': if (lastOptions) start(lastOptions); break;
       case 'confirm': if (!paused) controls.press('CONFIRM'); break;
+      case 'skip': if (!paused && battle) {
+        controls.resetQueue();
+        battle.advance(gameTime, { skip: true });
+        renderBattle(battle.view);
+      } break;
       case 'pause': setPaused(true); break;
       case 'resume': setPaused(false); break;
       case 'interrupt': abort(); break;
@@ -1106,6 +1522,116 @@ function renderArena(root             , view            ) {
 }
 
 return {arenaMarkup, verdictLabels, renderArena};
+},
+"ui/commands.ts": (load) => {
+const { beats } = load("battle/engine.ts");
+const { cpuTendencies } = load("battle/history.ts");
+const { attacks, commands, isAttack,                                      } = load("battle/types.ts");
+                                                                   
+
+const names                          = { ATT: '攻撃', FNT: '虚撃', CNT: '反撃', STP: 'ステップ', GRD: 'ガード' };
+const glyphs                          = { ATT: '攻', FNT: '虚', CNT: '反', STP: '歩', GRD: '守' };
+const formatMultiplier = (value        ) => `×${Number.isInteger(value) ? value.toFixed(1) : value}`;
+
+function triangleOrder(top        )                           {
+  const left = beats[top];
+  return [top, left, beats[left]];
+}
+
+function reasoningOrder(top        )                           {
+  const [, left, right] = triangleOrder(top);
+  return [right, left, top];
+}
+
+function multiplierRanks(multipliers                           ) {
+  const order = [...new Set(Object.values(multipliers))].sort((a, b) => b - a);
+  return Object.fromEntries(attacks.map(command => [command, order.length === 1 ? 'equal' : order.indexOf(multipliers[command]) + 1]));
+}
+
+function triangleMarkup(side      , view            , keyLabel                              ) {
+  const ranks = multiplierRanks(view.multipliers);
+  const edge = (name        ) => `<i class="triangle-edge edge-${name}"></i>`;
+  const name = side === 0 ? 'あなた' : 'CPU';
+  return `<section class="triangle-side team-${side}" data-side="${side}" aria-label="${name}のコマンド">
+    <div class="triangle-heading"><strong>${name}</strong><span class="triangle-status"></span></div>
+    <div class="triangle" style="--rotation-ms:${view.thinkingUI.rotationDurationMs}ms">
+      <div class="triangle-edges" aria-hidden="true">${edge('left')}${edge('base')}${edge('right')}</div>
+      ${attacks.map(command => {
+        const tag = side === 0 ? 'button' : 'div';
+        const input = side === 0 ? `type="button" data-command="${command}" aria-pressed="false"` : '';
+        return `<div class="orbit" data-orbit="${command}"><${tag} ${input} class="triangle-node" data-node="${command}"
+          data-rank="${view.thinkingUI.showMultiplierRank ? ranks[command] : 'off'}" aria-label="${names[command]} ${formatMultiplier(view.multipliers[command])}">
+          <span class="node-glow" aria-hidden="true"></span><strong>${glyphs[command]}</strong>
+          <small>${formatMultiplier(view.multipliers[command])}</small>
+          ${side === 0 ? `<kbd>${keyLabel(command)}</kbd>` : ''}
+          <span class="declaration-mark">宣言</span>
+        </${tag}></div>`;
+      }).join('')}
+    </div>
+    <div class="defense-declaration" hidden></div>
+  </section>`;
+}
+
+class TriangleDisplay {
+                   rotation                   = [0, 0];
+          turn = 0;
+
+  render(root             , view            ) {
+    const newTurn = view.turn !== this.turn;
+    this.turn = view.turn;
+    for (const side of [0, 1]         ) {
+      const panel = root.querySelector             (`[data-side="${side}"]`) ;
+      const declaration = view.declarations[side];
+      const top = declaration && isAttack(declaration) ? declaration : null;
+      if (top || (newTurn && view.thinkingUI.resetRotationEachTurn)) {
+        const target = attacks.indexOf(top ?? 'ATT') * 120;
+        const delta = ((target - this.rotation[side] + 180) % 360 + 360) % 360 - 180;
+        this.rotation[side] += delta;
+      }
+      panel.querySelector('.triangle-status') .textContent = declaration
+        ? `宣言 ${names[declaration]}`
+        : view.pace === 'normal' && view.confirmed[side] ? '確定・待機' : '受付中';
+      const defense = panel.querySelector             ('.defense-declaration') ;
+      defense.hidden = !declaration || !!top;
+      defense.textContent = !defense.hidden && declaration ? `◈ ${names[declaration]}の宣言` : '';
+      const step = side === 1 && top && view.phase === 'reasoning'
+        ? Math.min(3, Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs)) : -1;
+      const lit = top && step >= 0 ? reasoningOrder(top)[Math.min(step, 2)] : null;
+      const chain = panel.querySelector             ('.triangle-edges') ;
+      chain.dataset.step = String(step);
+      chain.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
+      chain.style.setProperty('--step-ms', `${view.thinkingUI.reasoningStepMs}ms`);
+      panel.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
+      for (const [index, command] of attacks.entries()) {
+        const orbit = panel.querySelector             (`[data-orbit="${command}"]`) ;
+        const angle = this.rotation[side] - index * 120;
+        orbit.style.setProperty('--angle', `${angle}deg`);
+        orbit.style.setProperty('--inverse-angle', `${-angle}deg`);
+        const node = orbit.querySelector             ('.triangle-node') ;
+        node.classList.toggle('declared', command === declaration);
+        node.dataset.glow = command === lit ? (step === 1 ? 'cpu' : 'player')
+          : view.phase === 'reveal' && command === top ? (side === 1 ? 'cpu' : 'player') : '';
+        node.classList.toggle('fading', step === 3);
+      }
+    }
+  }
+}
+
+function renderTendencies(target             , turns                    , view            , visible        ) {
+  const ui = view.thinkingUI;
+  const { counts, total, matches, compared, history } = cpuTendencies(turns, ui.historyWindowTurns, visible);
+  const percent = (count        , all        ) => all ? `${(count * 100 / all).toFixed(0)}%` : '—';
+  const most = Math.max(...Object.values(counts));
+  target.innerHTML = `<h2>CPUの行動傾向</h2><small>${ui.historyWindowTurns === null ? '試合全体' : `直近${ui.historyWindowTurns}ターン`}</small>
+    ${ui.showDeclarationMatchRate ? `<div class="match-rate"><span class="rate-ring" style="--rate:${compared ? matches / compared : 0}" aria-hidden="true"></span>
+      <span>宣言一致 <strong>${percent(matches, compared)}</strong> <small>${matches}/${compared}件</small></span></div>` : ''}
+    ${ui.showCommandUsageRate ? `<ul class="usage-list" aria-label="実行コマンドの使用率">${commands.map(command => `<li class="${total && counts[command] === most ? 'most-used' : ''}">
+      <span>${names[command]}</span><span class="usage-track"><i style="--rate:${total ? counts[command] / total : 0}"></i></span><strong>${percent(counts[command], total)}</strong></li>`).join('')}</ul>` : ''}
+    ${visible ? `<div class="recent-moves"><span>宣言 → 実行</span><div>${history.length ? history.map(move => `<span class="move-pair ${move.expired || !move.execution ? 'expired' : move.declaration === move.execution ? 'same' : 'different'}"
+      title="${names[move.declaration]} → ${move.execution ? names[move.execution] : '未実行'}${move.expired ? '（期限到達）' : ''}">${glyphs[move.declaration]}<i></i>${move.execution ? glyphs[move.execution] : '—'}</span>`).join('') : '—'}</div></div>` : ''}`;
+}
+
+return {names, glyphs, formatMultiplier, triangleOrder, reasoningOrder, multiplierRanks, triangleMarkup, TriangleDisplay, renderTendencies};
 }};
 const loaded = Object.create(null);
 const load = id => loaded[id] ?? (loaded[id] = modules[id](load));

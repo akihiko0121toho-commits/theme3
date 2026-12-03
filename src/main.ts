@@ -1,13 +1,14 @@
 import { parameters, type Action } from './config/parameters.ts';
 import { validateParameters, validSeed } from './config/validate.ts';
 import { Battle, type MatchOptions, type BattleView } from './battle/controller.ts';
-import { commands, type Command, type Rule } from './battle/types.ts';
+import { commands, isAttack, type Command, type Pace, type Rule } from './battle/types.ts';
 import { Controls, controlLabel, padLabel } from './input/controls.ts';
 import { arenaMarkup, renderArena } from './ui/arena.ts';
+import { formatMultiplier, names, renderTendencies, TriangleDisplay, triangleMarkup } from './ui/commands.ts';
 import './style.css';
 
 const app = document.querySelector<HTMLElement>('#app')!;
-const names: Record<Command, string> = { ATT: 'アタック', FNT: 'フェイント', CNT: 'カウンター', STP: 'ステップ', GRD: 'ガード' };
+const gameTitle = '天津爛漫！';
 const errors = validateParameters(parameters);
 if (errors.length) {
   const title = document.createElement('h1');
@@ -27,6 +28,9 @@ function setup() {
   let lastLog: ReturnType<Battle['exportLog']> | null = null;
   let paused = false;
   let gameTime = 0;
+  let wallStart = 0;
+  let triangleDisplay = new TriangleDisplay();
+  let renderedTurns = -1;
   let frameTime = performance.now();
   let lastRender = '';
   let padMessage = '';
@@ -34,6 +38,12 @@ function setup() {
   let mode: 'versus' | 'training' = 'versus';
   const cpuByMode: Record<typeof mode, 'random' | 'fixed'> = { versus: 'random', training: 'fixed' };
   let selectedRule: Rule = 'standard';
+  let selectedPace: Pace = 'normal';
+  let selectedUI = 'default';
+  let selectedMultipliers = 'default';
+  let normalLimits = { ...parameters.normal };
+  const selectOption = (value: string, label: string, selected: string) =>
+    `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`;
   let selectedSeed = parameters.defaultSeed;
   let fixedDeclaration: Command = 'ATT';
   let fixedExecution: Command = 'ATT';
@@ -50,7 +60,7 @@ function setup() {
   });
 
   function shell(content: string) {
-    app.innerHTML = `<header class="masthead"><button class="brand" data-action="home" type="button">天津爛漫</button><span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
+    app.innerHTML = `<header class="masthead"><button class="brand" data-action="home" type="button">${gameTitle}</button><span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
     $('#pad-status').textContent = padMessage;
   }
 
@@ -59,7 +69,7 @@ function setup() {
     paused = false;
     controls.releasePad();
     shell(`<section class="hero">${arenaMarkup()}
-      <div class="hero-content"><h1>天津爛漫</h1><p>相手の宣言を読み、五つの手で勝負を決める。</p>
+      <div class="hero-content"><h1>${gameTitle}</h1><p>相手の宣言を読み、五つの手で勝負を決める。</p>
       <button class="primary" data-action="modes" type="button">試遊を始める <span aria-hidden="true">›</span></button></div></section>`);
   }
 
@@ -86,8 +96,27 @@ function setup() {
     shell(`<section class="menu"><button class="text-button" type="button" data-action="modes">‹ モード選択</button>
       <h1>${mode === 'versus' ? '通常対戦' : 'トレーニング'}</h1>
       <form id="match-settings" class="settings">
-        <label>ルール<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
+        <label>進行方式<select name="pace">
+          ${selectOption('normal', '通常・双方の確定後に公開', selectedPace)}
+          ${selectOption('fast', '高速・即時公開／先手補正あり', selectedPace)}
+        </select></label>
+        <label>決着条件<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
         <option value="ko" ${selectedRule === 'ko' ? 'selected' : ''}>KO系（${parameters.rules.koMaxTurns ?? '上限なし'}）</option></select></label>
+        <label>コマンド画面<select name="ui">
+          ${selectOption('default', '進行方式の既定', selectedUI)}
+          ${selectOption('triangle', '三角形', selectedUI)}
+          ${selectOption('classic', '従来のボタン列', selectedUI)}
+        </select></label>
+        <label>攻撃系のHP倍率<select name="multipliers">
+          ${selectOption('default', '進行方式の既定', selectedMultipliers)}
+          ${selectOption('different', '設定した倍率を適用', selectedMultipliers)}
+          ${selectOption('equal', '全手1.0倍', selectedMultipliers)}
+        </select></label>
+        <div class="normal-limits" ${selectedPace === 'fast' ? 'hidden' : ''}>
+          <label>宣言の制限（秒）<input name="declarationLimit" type="number" min="0" step="any" placeholder="無制限" value="${normalLimits.declarationLimitMs === null ? '' : normalLimits.declarationLimitMs / 1000}"></label>
+          <label>実行の制限（秒）<input name="executionLimit" type="number" min="0" step="any" placeholder="無制限" value="${normalLimits.executionLimitMs === null ? '' : normalLimits.executionLimitMs / 1000}"></label>
+          <small>空欄は無制限。期限に未選択なら選び直せます。</small>
+        </div>
         <label>対戦相手<select id="cpu-choice" name="cpu">
         <option value="random" ${fixed ? '' : 'selected'}>ランダム</option>
         <option value="fixed" ${fixed ? 'selected' : ''}>固定手</option>
@@ -99,8 +128,8 @@ function setup() {
         <div class="actions"><button class="primary" type="submit">対戦開始</button>${back}</div>
       </form>
       <details open><summary>操作と勝敗</summary>
-        <p>宣言は確定した時点で公開され、すぐに実行を選べます。実行内容は判定まで伏せられます。</p>
-        <p>攻撃は アタック → フェイント → カウンター → アタック の順で勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
+        <p>通常戦闘は双方の宣言を同時に公開し、択の演出後に実行を受け付けます。高速戦闘は宣言を各自の確定時に公開し、すぐに実行を選べます。</p>
+        <p>攻撃 → 虚撃 → 反撃 → 攻撃 の順に、矢印の先の手に勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
         <p>HPが0になるとKO、武器耐久（AHP）が0になると武器破壊で決着します。標準ルールで上限まで進んだ場合は、判定ポイントで勝敗が決まります。</p>
       </details>
       ${lastLog ? '<button type="button" data-action="export">直前の対戦ログを保存</button>' : ''}
@@ -114,6 +143,12 @@ function setup() {
         field.querySelector('select')!.disabled = !fixedSelected;
       }
     });
+    $('select[name="pace"]').addEventListener('change', event => {
+      const fast = (event.currentTarget as HTMLSelectElement).value === 'fast';
+      $('.normal-limits').hidden = fast;
+      for (const input of app.querySelectorAll<HTMLInputElement>('.normal-limits input')) input.disabled = fast;
+    });
+    for (const input of app.querySelectorAll<HTMLInputElement>('.normal-limits input')) input.disabled = selectedPace === 'fast';
     $('#match-settings').addEventListener('submit', event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget as HTMLFormElement);
@@ -122,6 +157,18 @@ function setup() {
         $('#form-error').textContent = '乱数シードを整数で入力してください。';
         return;
       }
+      selectedPace = form.get('pace') === 'fast' ? 'fast' : 'normal';
+      selectedUI = String(form.get('ui'));
+      selectedMultipliers = String(form.get('multipliers'));
+      if (selectedPace === 'normal') {
+        const milliseconds = (key: string) => form.get(key) === '' ? null : Number(form.get(key)) * 1000;
+        const limits = { declarationLimitMs: milliseconds('declarationLimit'), executionLimitMs: milliseconds('executionLimit') };
+        if (Object.values(limits).some(limit => limit !== null && (!Number.isFinite(limit) || limit < 0))) {
+          $('#form-error').textContent = '受付時間には0秒以上の有限値を入力してください。';
+          return;
+        }
+        normalLimits = limits;
+      }
       selectedRule = form.get('rule') === 'ko' ? 'ko' : 'standard';
       selectedSeed = seed;
       const fixedSelected = form.get('cpu') === 'fixed';
@@ -129,7 +176,11 @@ function setup() {
         fixedDeclaration = form.get('declare') as Command;
         fixedExecution = form.get('execute') as Command;
       }
-      start({ rule: selectedRule, seed, cpu: fixedSelected
+      start({ rule: selectedRule, seed, pace: selectedPace, normalLimits,
+        triangleUI: selectedUI === 'default' ? undefined : selectedUI === 'triangle',
+        multiplierDifference: selectedMultipliers === 'default' ? undefined : selectedMultipliers === 'different',
+        reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+        cpu: fixedSelected
         ? { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } : { kind: 'random' } });
     });
   }
@@ -143,39 +194,61 @@ function setup() {
   function start(options: MatchOptions) {
     lastOptions = options;
     battle = new Battle(parameters, options);
+    const view = battle.view;
+    const triangle = battle.triangleUI;
+    triangleDisplay = new TriangleDisplay();
+    renderedTurns = -1;
+    wallStart = performance.now();
     controls.releasePad();
     paused = false;
     gameTime = 0;
     frameTime = performance.now();
     lastRender = '';
     notice = '';
-    shell(`<section class="match">
+    shell(`<section class="match ${triangle ? 'match-triangles' : ''}">
       <div class="match-head">${fighter(0, 'あなた')}<div class="turn"><span>ターン</span><strong id="turn"></strong>
       <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
-      <div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>
+      ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
       ${arenaMarkup()}
       <section class="command-panel" aria-label="戦闘操作">
-        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time></div>
+        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time>
+          ${triangle && battle.pace === 'normal' ? '<button type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}</div>
         <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
-        <div class="command-row">${commands.map((command, index) => `<button type="button" data-command="${command}" aria-pressed="false">
-          <strong>${names[command]}</strong><span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span>
-          <span class="command-type">${index < 3 ? '攻撃' : '防御'}</span></button>`).join('')}
-          <button class="primary confirm" type="button" data-action="confirm"><strong>決定</strong><span><kbd>${label('CONFIRM')}</kbd> <small>${pad('CONFIRM')}</small></span></button>
-        </div>
-        <p id="history"></p>
+        ${triangle ? `<div class="thinking-board">${triangleMarkup(0, view, label)}${triangleMarkup(1, view, label)}
+          <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
+          <div class="command-row triangle-actions">${commandButtons(true)}</div>
+        </div>` : `<div class="command-row">${commandButtons(false)}</div>
+          <p id="history"></p>`}
       </section>
       <dialog id="pause-dialog"><h2>一時停止</h2><div class="actions">
       <button class="primary" data-action="resume" type="button" autofocus>再開</button>
       <button data-action="interrupt" type="button">中断して設定へ</button></div></dialog></section>`);
     $('#pause-dialog').addEventListener('cancel', event => event.preventDefault());
-    renderBattle(battle.view);
+    renderBattle(view);
+
+    function commandButtons(defenseOnly: boolean) {
+      return commands.filter(command => !defenseOnly || !isAttack(command)).map(command =>
+        `<button type="button" data-command="${command}" aria-pressed="false">
+          <strong>${names[command]}${isAttack(command) ? ` <small>${formatMultiplier(view.multipliers[command])}</small>` : ''}</strong>
+          <span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span></button>`).join('') +
+        `<button class="primary confirm" type="button" data-action="confirm"><strong>決定</strong><span><kbd>${label('CONFIRM')}</kbd> <small>${pad('CONFIRM')}</small></span></button>`;
+    }
   }
 
   function renderBattle(view: BattleView) {
+    const animating = view.phase === 'reveal' || view.phase === 'reasoning';
+    const timed = (view.phase === 'declaration' || view.phase === 'execution') && Number.isFinite(view.remaining);
     const remaining = $('#remaining');
-    remaining.textContent = view.phase === 'effect' ? '' : `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`;
-    $<HTMLProgressElement>('#countdown').value = view.phase === 'effect' ? 0 : view.remaining / Math.max(1, view.inputWindow);
-    const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.selection, view.declarations, view.result?.turn]);
+    remaining.textContent = timed ? `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`
+      : view.expired ? '期限到達' : animating || view.phase === 'effect' ? '' : '無制限';
+    const countdown = $<HTMLProgressElement>('#countdown');
+    countdown.hidden = !timed;
+    if (timed) countdown.value = view.remaining / Math.max(1, view.inputWindow);
+    const skip = app.querySelector<HTMLButtonElement>('[data-action="skip"]');
+    if (skip) skip.hidden = !animating;
+    const step = view.phase === 'reasoning' ? Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs) : -1;
+    const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.confirmed, view.selection,
+      view.declarations, view.result?.turn, view.expired, step]);
     if (snapshot === lastRender) return;
     lastRender = snapshot;
     $('#turn').textContent = view.maxTurn === null ? `${view.turn} / 上限なし` : `${view.turn} / ${view.maxTurn}`;
@@ -188,27 +261,39 @@ function setup() {
       }
       $(`#pts-${side}`).textContent = `${fighter.points} 点`;
       const declaration = view.declarations[side];
-      $(`#declaration-${side}`).textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration] : '受付中'}`;
+      const text = app.querySelector(`#declaration-${side}`);
+      if (text) text.textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration]
+        : view.pace === 'normal' && view.confirmed[side] ? '確定・待機' : '受付中'}`;
     });
-    const phaseLabels = { declaration: '宣言', execution: '実行', effect: '判定', result: '終了' };
+    const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
     $('#phase').textContent = phaseLabels[view.phase];
     $('#lock').textContent = view.phase === 'effect' && view.result
       ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
-      : view.picked.some(Boolean)
-        ? view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定'
-        : '手を選んで決定';
+      : view.phase === 'reasoning' ? '仮の読み合い'
+      : animating ? '双方の宣言を公開'
+      : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
+        : view.expired ? '手を選んで決定してください' : '手を選んで決定')
+      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
     for (const button of app.querySelectorAll<HTMLButtonElement>('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
-      button.disabled = view.phase === 'effect' || view.picked[0];
+      button.disabled = view.inputLocked;
     }
-    $<HTMLButtonElement>('[data-action="confirm"]').disabled = view.phase === 'effect' || view.picked[0] || !view.selection;
-    $('#history').textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
+    $<HTMLButtonElement>('[data-action="confirm"]').disabled = view.inputLocked || !view.selection;
+    const history = app.querySelector('#history');
+    if (history) history.textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
+    else {
+      triangleDisplay.render(app, view);
+      if (battle && view.completedTurns !== renderedTurns) {
+        renderedTurns = view.completedTurns;
+        renderTendencies($('#tendencies'), battle.completedTurns, view, view.historyDisplayCount);
+      }
+    }
     renderArena(app, view);
   }
 
   function result() {
     if (!battle) return;
-    lastLog = battle.exportLog();
+    lastLog = battle.exportLog(false, performance.now() - wallStart);
     const { winner, reasons } = lastLog.outcome!;
     const ending = winner === 0 ? 'あなたの勝利' : winner === 1 ? 'CPUの勝利' : '引き分け';
     const final = battle.view.fighters;
@@ -234,14 +319,14 @@ function setup() {
   }
 
   function abort() {
-    if (battle) lastLog = battle.exportLog(true);
+    if (battle) lastLog = battle.exportLog(true, performance.now() - wallStart);
     notice = lastLog?.interrupted ? '対戦を中断しました。ここから直前のログを保存できます。' : '';
     settings();
   }
 
   function exportLog() {
     if (!lastLog) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(lastLog, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...lastLog, commandNames: names }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `tenshin-ranman-${lastLog.options.seed}.json`;
@@ -263,6 +348,11 @@ function setup() {
       case 'settings': settings(); break;
       case 'rematch': if (lastOptions) start(lastOptions); break;
       case 'confirm': if (!paused) controls.press('CONFIRM'); break;
+      case 'skip': if (!paused && battle) {
+        controls.resetQueue();
+        battle.advance(gameTime, { skip: true });
+        renderBattle(battle.view);
+      } break;
       case 'pause': setPaused(true); break;
       case 'resume': setPaused(false); break;
       case 'interrupt': abort(); break;

@@ -13,6 +13,17 @@ export function validateParameters(p: Parameters): string[] {
   const count = (key: string, value: number, min: number) =>
     check(key, Number.isSafeInteger(value) && value >= min, `${min}以上の整数`);
   const chance = (key: string, value: number) => check(key, Number.isFinite(value) && value >= 0 && value <= 1, '0〜1の数値');
+  for (const [key, value] of Object.entries(p.normal)) {
+    if (value !== null) finite(`normal.${key}（通常戦闘の受付時間）`, value, 0);
+  }
+  for (const key of ['rotationDurationMs', 'declarationHighlightMs', 'reasoningStepMs', 'highlightFadeMs'] as const) {
+    finite(`thinkingUI.${key}（思考演出時間）`, p.thinkingUI[key], 0);
+  }
+  for (const key of ['enabled', 'reasoningEnabled', 'showMultiplierRank', 'showDeclarationMatchRate', 'showCommandUsageRate', 'resetRotationEachTurn'] as const) {
+    check(`thinkingUI.${key}`, typeof p.thinkingUI[key] === 'boolean', 'trueかfalse');
+  }
+  if (p.thinkingUI.historyWindowTurns !== null) count('thinkingUI.historyWindowTurns（集計期間）', p.thinkingUI.historyWindowTurns, 1);
+  check('commandMultipliersEnabled（倍率差）', typeof p.commandMultipliersEnabled === 'boolean', 'trueかfalse');
   const r = p.rules;
   finite('rules.targetBattleSeconds（目標秒数）', r.targetBattleSeconds, 0, true);
   count('rules.standardMaxTurns（標準ターン上限）', r.standardMaxTurns, 1);

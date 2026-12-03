@@ -1,12 +1,12 @@
 import type { Parameters } from '../config/parameters.ts';
 import { clamp, isAttack, other, type Attack, type Command, type Damage, type Fighter, type Outcome, type Pair, type Rule, type Side, type Submission, type Verdict } from './types.ts';
 
-const beats: Record<Attack, Attack> = { ATT: 'FNT', FNT: 'CNT', CNT: 'ATT' };
+export const beats: Record<Attack, Attack> = { ATT: 'FNT', FNT: 'CNT', CNT: 'ATT' };
 export type DrawOverrides = { critical?: boolean; evade?: boolean };
 
 export function resolveTurn(
   declarations: Pair<Command>, executions: Pair<Submission | null>, p: Parameters,
-  random: () => number, overrides: DrawOverrides = {},
+  random: () => number, overrides: DrawOverrides = {}, firstBonusEnabled = true,
 ): Verdict {
   const [left, right] = executions;
   const verdict: Verdict = { kind: 'neutral', winner: null, first: null, firstBonus: 0, points: [0, 0], damage: [] };
@@ -18,13 +18,14 @@ export function resolveTurn(
     if (!left && !right) verdict.kind = 'idle';
     else {
       verdict.kind = 'timeout';
+      if (!firstBonusEnabled) return verdict;
       verdict.first = left ? 0 : 1;
       award(verdict.first);
     }
     return verdict;
   }
 
-  if (left.at !== right.at) {
+  if (firstBonusEnabled && left.at !== right.at) {
     verdict.first = left.at < right.at ? 0 : 1;
     verdict.firstBonus = p.damage.maxFirstBonus * clamp(Math.abs(left.at - right.at) / p.rules.secondInputGraceMs, 0, 1);
   }

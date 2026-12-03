@@ -15,12 +15,32 @@ export const parameters = {
     secondInputGraceMs: 1300, // 暫定。先手確定後の後手猶予ミリ秒
     effectDurationMs: 700, // 暫定。結果演出のミリ秒
     defaultDeclaration: 'GRD' as Command, // 暫定。宣言を未選択で時間切れにした時の手
-    historyDisplayCount: 5, // 暫定。画面に表示するCPUの直近実行数
+    historyDisplayCount: 5, // 仮。画面に表示するCPUの直近履歴件数。0で非表示
   },
+  // ===== 通常戦闘・思考時間 =====
+  normal: {
+    declarationLimitMs: null as number | null, // 仮。宣言受付（ms）。nullは無制限。大きいほど長く考えられる
+    executionLimitMs: null as number | null, // 仮。実行受付（ms）。nullは無制限。公開・択演出は時間に含めない
+  },
+  // ===== 思考支援UI・演出 =====
+  thinkingUI: {
+    enabled: true, // 仮。通常戦闘で三角形UIを初期表示する
+    rotationDurationMs: 300, // 仮。回転時間（ms）。増やすとゆっくり回る
+    declarationHighlightMs: 250, // 仮。宣言強調時間（ms）。増やすと長く点灯する
+    reasoningEnabled: true, // 仮。相手側の択展開を有効にする
+    reasoningStepMs: 350, // 仮。各択の強調時間（ms）。増やすと一手ずつ追いやすい
+    highlightFadeMs: 200, // 仮。発光が消えるまでの時間（ms）
+    showMultiplierRank: true, // 仮。実倍率の順位をリングで区別する
+    showDeclarationMatchRate: true, // 仮。宣言一致率と件数を表示する
+    showCommandUsageRate: true, // 仮。実行したコマンドの使用率を表示する
+    historyWindowTurns: null as number | null, // 仮。集計する直近ターン数。nullは試合全体
+    resetRotationEachTurn: true, // 仮。ターン開始時に初期の向きに戻す
+  },
+  commandMultipliersEnabled: true, // 仮。通常戦闘で倍率差を初期適用する。無効なら全手1.0
   // ===== キャラクター・武器 =====
   character: {
     maxHP: 100, // 暫定。初期・最大HP。増やすとKOしにくい
-    multipliers: { ATT: 1, FNT: 1, CNT: 1 } satisfies Record<Attack, number>, // 暫定。攻撃三手のHPダメージ倍率
+    multipliers: { ATT: 1.5, FNT: 1, CNT: 0.8 } satisfies Record<Attack, number>, // 仮。攻撃・虚撃・反撃のHPダメージ倍率。大きいほど同条件のHPダメージが増える
     criticalRate: 0.10, // 暫定。ダメージイベントごとの会心確率
   },
   weapon: {
