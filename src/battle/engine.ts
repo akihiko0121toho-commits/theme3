@@ -1,4 +1,5 @@
 import type { Parameters } from '../config/parameters.ts';
+import { elementMultiplier, initialSkillState, type SkillState } from './skills.ts';
 import { clamp, isAttack, other, type Attack, type Command, type Damage, type Fighter, type Outcome, type Pair, type Rule, type Side, type Submission, type Verdict } from './types.ts';
 
 export const beats: Record<Attack, Attack> = { ATT: 'FNT', FNT: 'CNT', CNT: 'ATT' };
@@ -6,7 +7,8 @@ export type DrawOverrides = { critical?: boolean; evade?: boolean };
 
 export function resolveTurn(
   declarations: Pair<Command>, executions: Pair<Submission | null>, p: Parameters,
-  random: () => number, overrides: DrawOverrides = {}, firstBonusEnabled = true,
+  random: () => number, overrides: DrawOverrides = {}, firstBonusEnabled = true, chainBonuses: Pair<number> = [0, 0],
+  states: Pair<SkillState> = [initialSkillState(p), initialSkillState(p)],
 ): Verdict {
   const [left, right] = executions;
   const verdict: Verdict = { kind: 'neutral', winner: null, first: null, firstBonus: 0, points: [0, 0], damage: [] };
@@ -30,11 +32,32 @@ export function resolveTurn(
     verdict.firstBonus = p.damage.maxFirstBonus * clamp(Math.abs(left.at - right.at) / p.rules.secondInputGraceMs, 0, 1);
   }
 
+  const isStrike = (command: Command): command is Attack | 'ROT' => isAttack(command) || command === 'ROT';
+  const stats = (source: Side) => {
+    const attacker = states[source];
+    const defender = states[other(source)];
+    const command = executions[source]?.command;
+    const defense = executions[other(source)]?.command;
+    const suppressDeployment = command === 'ROT' && (defense === 'STP' || defense === 'GRD');
+    const deployed = attacker.turnsLeft > 0 && !suppressDeployment;
+    const expansion = p.expansionRotation;
+    const sameExpansion = attacker.expansion === defender.expansion;
+    const sameRotation = attacker.rotation === defender.rotation;
+    const attackFactor = !expansion.enabled ? 1 : sameRotation ? expansion.attackUpFactor : expansion.attackDownFactor;
+    const criticalDelta = !expansion.enabled ? 0 : sameExpansion ? expansion.criticalUpBonus : -expansion.criticalDownPenalty;
+    return {
+      baseAttack: p.weapon.baseAttack * attackFactor,
+      critical: clamp(p.character.criticalRate + criticalDelta + (deployed ? p.skills.deploymentCriticalBonus : 0), 0, 1),
+      reach: p.weapon.reach * (deployed ? p.skills.deploymentReachMultiplier : 1),
+    };
+  };
+
   const damage = (source: Side, resource: Damage['resource']) => {
     const target = other(source);
     const command = executions[source]?.command;
-    if (!command || !isAttack(command)) return;
-    const critical = overrides.critical ?? (random() < p.character.criticalRate);
+    if (!command || !isStrike(command)) return;
+    const effective = stats(source);
+    const critical = overrides.critical ?? (random() < effective.critical);
     const hp = resource === 'hp';
     const clash = verdict.kind === 'clash';
     const declarationEnabled = hp || (clash ? p.damage.declarationBonusOnClash : p.damage.declarationBonusOnGuard);
@@ -44,34 +67,44 @@ export function resolveTurn(
     const reduction = firstEnabled && verdict.first === target && verdict.winner === source ? 1 - verdict.firstBonus : 1;
     // AHPの対象は相打ちかガード。ガード時の暫定オプションは先手の防御でAHP損失を軽減する。
     const guardReduction = !hp && !clash && firstEnabled && verdict.first === target ? 1 - verdict.firstBonus : 1;
-    const multiplier = hp ? p.character.multipliers[command] : p.damage.weaponDamageMultiplier;
+    const commandMultiplier = command === 'ROT' ? Math.max(...Object.values(p.character.multipliers)) : p.character.multipliers[command];
+    const multiplier = hp ? commandMultiplier : p.damage.weaponDamageMultiplier;
+    const age = p.skills.deploymentTurns - states[source].turnsLeft;
+    const rotationPower = command === 'ROT' ? p.skills.rotationAttackMultipliers[age] ?? 1 : 1;
+    const element = hp ? elementMultiplier(states[source].element, states[target].element, p) : 1;
+    const chainBonus = hp || p.damage.chainBonusOnAHP ? chainBonuses[source] : 0;
     const criticalMultiplier = critical ? (hp ? p.damage.hpCriticalMultiplier : p.damage.ahpCriticalMultiplier) : 1;
-    verdict.damage.push({ target, resource, critical, amount: p.weapon.baseAttack * multiplier * (1 + declarationBonus + boost) * criticalMultiplier * reduction * guardReduction });
+    verdict.damage.push({ target, resource, critical, amount: effective.baseAttack * rotationPower * element * multiplier * (1 + declarationBonus + boost + chainBonus) * criticalMultiplier * reduction * guardReduction });
   };
 
-  if (isAttack(left.command) && isAttack(right.command)) {
+  if (isStrike(left.command) && isStrike(right.command)) {
     if (left.command === right.command) {
       verdict.kind = 'clash';
       damage(0, 'ahp');
       damage(1, 'ahp');
     } else {
       verdict.kind = 'hit';
-      const winner = beats[left.command] === right.command ? 0 : 1;
+      const winner = left.command === 'ROT' || (right.command !== 'ROT' && beats[left.command] === right.command) ? 0 : 1;
       award(winner);
       damage(winner, 'hp');
     }
-  } else if (isAttack(left.command) || isAttack(right.command)) {
-    const attacker = isAttack(left.command) ? 0 : 1;
+  } else if (isStrike(left.command) || isStrike(right.command)) {
+    const attacker = isStrike(left.command) ? 0 : 1;
     const defender = other(attacker);
-    if (executions[defender]?.command === 'GRD') {
+    const defense = executions[defender]?.command;
+    if (defense === 'DEP') {
+      verdict.kind = 'hit';
+      award(attacker);
+      damage(attacker, 'hp');
+    } else if (defense === 'GRD') {
       verdict.kind = 'guard';
       award(defender);
       damage(attacker, 'ahp');
     } else {
-      const chance = clamp(p.defense.stepBaseChance, p.defense.stepMinChance, p.defense.stepMaxChance);
+      const chance = clamp(1 - stats(attacker).reach * p.defense.reachPenaltyPerPoint, p.defense.stepMinChance, p.defense.stepMaxChance);
       const evade = overrides.evade ?? (random() < chance);
       verdict.kind = evade ? 'evade' : 'missed-step';
-      award(evade ? defender : attacker);
+      award(evade || executions[attacker]?.command === 'ROT' ? defender : attacker);
       if (!evade) damage(attacker, 'hp');
     }
   }

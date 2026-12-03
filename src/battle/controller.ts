@@ -1,11 +1,13 @@
 import { validateParameters, validSeed } from '../config/validate.ts';
 import type { Parameters } from '../config/parameters.ts';
-import { planCpu, type Cpu } from '../cpu/basic.ts';
+import { planCpu, type Cpu, type CpuPhase, type CpuPlan } from '../cpu/basic.ts';
 import { applyVerdict, matchOutcome, resolveTurn, turnLimit } from './engine.ts';
 import { seededRandom } from './random.ts';
-import { isAttack, type Command, type Fighter, type Outcome, type Pace, type Pair, type Phase, type Seed, type Side, type Submission, type Verdict } from './types.ts';
+import { attackChainBonus, canAttack, finishAction, legalExecutions, type StaminaState } from './stamina.ts';
+import { availableSkill, finishSkillAction, forcesRotation, initialSkillState, prepareSkills, skillWasInterrupted, type SkillRecord, type SkillState } from './skills.ts';
+import { commands, isAttack, isSkill, type Command, type Fighter, type Outcome, type Pace, type Pair, type Phase, type Seed, type Side, type Submission, type Verdict } from './types.ts';
 
-export type Input = { selection?: Command; confirm?: boolean; skip?: boolean };
+export type Input = { selection?: Command | 'SKILL'; confirm?: boolean; skip?: boolean };
 type InputPhase = 'declaration' | 'execution';
 
 export interface MatchOptions {
@@ -17,6 +19,8 @@ export interface MatchOptions {
   multiplierDifference?: boolean;
   normalLimits?: Parameters['normal'];
   reducedMotion?: boolean;
+  staminaEnabled?: boolean;
+  chainEnabled?: boolean;
 }
 export interface TurnLog {
   turn: number;
@@ -29,12 +33,16 @@ export interface TurnLog {
   deadlineReached: Record<InputPhase, Pair<boolean>>;
   declarationMatches: Pair<boolean | null>;
   changes: Pair<Fighter>;
+  cpu: { kind: Cpu['kind']; declaration: CpuPlan; execution: CpuPlan | null };
+  skills: Pair<SkillRecord>;
+  stamina: Pair<{ before: StaminaState; after: StaminaState; attackAllowed: boolean; chainBonusApplied: number }>;
 }
 
 export class Battle {
   private readonly config: Parameters;
   private readonly options: MatchOptions;
   private readonly random: () => number;
+  private readonly cpuPlanner: typeof planCpu;
   private turn = 1;
   private now = 0;
   private started = 0;
@@ -52,17 +60,24 @@ export class Battle {
   private selection: Command | null = null;
   private declarations: Pair<Submission | null> = [null, null];
   private executions: Pair<Submission | null> = [null, null];
-  private cpuDeclaration: Submission;
-  private cpuExecution: Submission | null = null;
+  private cpuDeclaration: CpuPlan | null = null;
+  private cpuDeclarationAt: number;
+  private cpuExecution: CpuPlan | null = null;
+  private cpuExecutionAt = Infinity;
   private fighters: Pair<Fighter>;
+  private stamina: Pair<StaminaState>;
+  private skillStates: Pair<SkillState>;
   private outcome: Outcome | null = null;
   private readonly turns: TurnLog[] = [];
 
-  constructor(config: Parameters, options: MatchOptions) {
+  constructor(config: Parameters, options: MatchOptions, cpuPlanner = planCpu) {
+    this.cpuPlanner = cpuPlanner;
     this.pace = options.pace ?? 'fast';
     this.triangleUI = options.triangleUI ?? (this.pace === 'normal' && config.thinkingUI.enabled);
     this.multiplierDifference = options.multiplierDifference ?? (this.pace === 'normal' && config.commandMultipliersEnabled);
-    this.config = structuredClone({ ...config, normal: options.normalLimits ?? config.normal });
+    this.config = structuredClone({ ...config, normal: options.normalLimits ?? config.normal,
+      stamina: { ...config.stamina, enabled: options.staminaEnabled ?? config.stamina.enabled,
+        chainEnabled: options.chainEnabled ?? config.stamina.chainEnabled } });
     const errors = validateParameters(this.config);
     if (!validSeed(options.seed)) errors.push('乱数シードは0〜4294967295の整数にしてください。');
     if (errors.length) throw new Error(errors.join('\n'));
@@ -71,7 +86,10 @@ export class Battle {
     this.random = seededRandom(options.seed);
     const initial = { hp: config.character.maxHP, ahp: config.weapon.maxAHP, points: 0 };
     this.fighters = [{ ...initial }, { ...initial }];
-    this.cpuDeclaration = planCpu(this.options.cpu, 'declaration', 0, this.config, this.random);
+    const stamina = { stamina: config.character.maxStamina, lockTurns: 0, chain: 0, stepCount: 0 };
+    this.stamina = [{ ...stamina }, { ...stamina }];
+    this.skillStates = [initialSkillState(this.config), initialSkillState(this.config)];
+    this.cpuDeclarationAt = this.cpuDueAt(0, 'declaration');
   }
 
   private get declarationDeadline() {
@@ -103,7 +121,7 @@ export class Battle {
     const inputLocked = !inputPhase || Boolean(normal ? submitted[0] : this.executions[0]);
     const visibleDeclarations = normal && this.declarationsCompletedAt === null ? [null, null] : this.declarations;
     const firstExecution = this.executions[0] ?? this.executions[1];
-    const executionDisplayDeadline = this.cpuExecution
+    const executionDisplayDeadline = Number.isFinite(this.cpuExecutionAt)
       ? Math.min(this.executionDeadline, this.declarationsCompletedAt === null ? this.declarationDeadline : Infinity)
       : this.declarationDeadline;
     const deadline = normal && inputPhase ? this.normalDeadline : phase === 'declaration'
@@ -114,6 +132,17 @@ export class Battle {
       phase, turn: this.turn, maxTurn: turnLimit(this.config, this.options.rule),
       time: this.now, remaining: Math.max(0, deadline - this.now),
       inputWindow: deadline - inputStart,
+      stamina: this.stamina.map(state => ({ ...state, attackAllowed: canAttack(state, this.config),
+        nextChainBonus: attackChainBonus(state.chain + 1, this.config) })),
+      skills: this.skillStates.map(state => ({
+        ...state, available: availableSkill(state), forcedRotation: forcesRotation(state),
+        deploymentTurn: state.turnsLeft > 0 ? this.config.skills.deploymentTurns - state.turnsLeft + 1 : null,
+      })),
+      deploymentTurns: this.config.skills.deploymentTurns,
+      playerCharging: phase === 'execution' && this.executions[0]?.command === 'DEP',
+      resultEffects: { ...this.config.resultEffects },
+      staminaSettings: { enabled: this.config.stamina.enabled, chainEnabled: this.config.stamina.chainEnabled,
+        max: this.config.character.maxStamina, attackCost: this.config.stamina.attackCost },
       selection: this.selection, maxHP: this.config.character.maxHP, maxAHP: this.config.weapon.maxAHP,
       picked: this.executions.map(Boolean),
       declarations: visibleDeclarations.map(move => move?.command ?? null),
@@ -143,9 +172,58 @@ export class Battle {
 
   exportLog(interrupted = false, wallTimeMs = this.now) {
     return structuredClone({
-      stage: 1, logVersion: 2, options: this.options, parameters: this.config, activeTimeMs: this.now, wallTimeMs,
+      stage: 3, logVersion: 4, options: this.options, parameters: this.config, activeTimeMs: this.now, wallTimeMs,
       interrupted, outcome: this.outcome, turns: this.turns,
     });
+  }
+
+  private select(input: Input['selection'], execution: boolean) {
+    if (!input) return true;
+    const available = availableSkill(this.skillStates[0]);
+    const command = input === 'SKILL' ? available : input;
+    if (!command) return false;
+    if (isSkill(command) && (!execution || command !== available)) return false;
+    if (execution && isAttack(command) && !canAttack(this.stamina[0], this.config)) return false;
+    this.selection = command;
+    return true;
+  }
+
+  private legalMoves(side: Side): readonly Command[] {
+    if (forcesRotation(this.skillStates[side])) return ['ROT'];
+    const base = legalExecutions(this.stamina[side], this.config);
+    const skill = availableSkill(this.skillStates[side]);
+    return skill ? [...base, skill] : base;
+  }
+
+  private cpuDueAt(at: number, phase: CpuPhase) {
+    if (phase === 'execution' && forcesRotation(this.skillStates[1])) return at;
+    const [min, max] = this.config.cpu[phase === 'declaration' ? 'declarationDelayMs' : 'executionDelayMs'];
+    return at + min + (min === max ? 0 : this.random() * (max - min));
+  }
+
+  private chooseCpu(phase: CpuPhase, at: number): CpuPlan {
+    if (phase === 'execution' && forcesRotation(this.skillStates[1])) {
+      return { command: 'ROT', at, reason: 'forced-rotation' };
+    }
+    const deploymentTurn = (side: Side) => availableSkill(this.skillStates[side]) === 'ROT'
+      ? this.config.skills.deploymentTurns - this.skillStates[side].turnsLeft + 1 : null;
+    const basic = (move: Submission | null) => commands.find(command => command === move?.command) ?? null;
+    const history = this.completedTurns.map(turn => ({
+      declaration: turn.deadlineReached.declaration[0] ? null : basic(turn.declarations[0]),
+      execution: turn.deadlineReached.execution[0] ? null : turn.executions[0]?.command ?? null,
+    }));
+    const publicDeclaration = this.pace === 'fast' || phase === 'execution' ? basic(this.declarations[0]) : null;
+    const plan = this.cpuPlanner(this.options.cpu, phase, at, this.config, this.random, {
+      turn: this.turn, legal: phase === 'declaration' ? commands : this.legalMoves(1), history,
+      publicDeclaration: this.deadlineReached.declaration[0] ? null : publicDeclaration,
+      ownDeclaration: basic(this.declarations[1]),
+      staminaRate: this.config.stamina.enabled ? this.stamina[1].stamina / this.config.character.maxStamina : 1,
+      ahpRate: this.fighters[1].ahp / this.config.weapon.maxAHP,
+      deploymentTurn: deploymentTurn(1), opponentDeploymentTurn: deploymentTurn(0),
+    });
+    // Guard and Step are always legal, and validation requires a positive base weight for one of them.
+    if (!plan) throw new Error('CPUに選択可能なコマンドがありません。');
+    return plan;
   }
 
   advance(at: number, input: Input = {}) {
@@ -159,8 +237,7 @@ export class Battle {
     if (!this.outcome && this.effectDeadline === null) {
       const declared = this.declarations[0] !== null;
       if (!declared || (!this.executions[0] && at <= this.executionDeadline)) {
-        if (input.selection) this.selection = input.selection;
-        if (input.confirm && this.selection) {
+        if (this.select(input.selection, declared) && input.confirm && this.selection) {
           const submission = { command: this.selection, at };
           if (declared) this.execute(0, submission);
           else this.submitDeclaration(0, submission);
@@ -182,8 +259,7 @@ export class Battle {
       } else if (phase === 'declaration' || phase === 'execution') {
         const submissions = phase === 'declaration' ? this.declarations : this.executions;
         if (!submissions[0]) {
-          if (input.selection) this.selection = input.selection;
-          if (input.confirm && this.selection) {
+          if (this.select(input.selection, phase === 'execution') && input.confirm && this.selection) {
             submissions[0] = { command: this.selection, at };
             this.selection = null;
           }
@@ -206,28 +282,31 @@ export class Battle {
         if (!reached(this.animationUntil)) return;
         this.now = this.animationUntil;
         this.executionStarted = this.now;
-        this.cpuExecution = planCpu(this.options.cpu, 'execution', this.now, this.config, this.random);
+        this.cpuExecutionAt = this.cpuDueAt(this.now, 'execution');
+        this.submitForcedPlayerRotation(this.now);
         continue;
       }
       const declaration = this.declarationsCompletedAt === null;
       const phase = declaration ? 'declaration' : 'execution';
       const submissions = declaration ? this.declarations : this.executions;
-      const cpu = declaration ? this.cpuDeclaration : this.cpuExecution!;
+      const cpuAt = declaration ? this.cpuDeclarationAt : this.cpuExecutionAt;
       const deadline = this.normalDeadline;
       const next = Math.min(
-        submissions[1] ? Infinity : cpu.at,
+        submissions[1] ? Infinity : cpuAt,
         deadline,
         submissions[0] && submissions[1] ? Math.max(submissions[0].at, submissions[1].at) : Infinity,
       );
       if (!reached(next)) return;
       this.now = next;
-      if (!submissions[1] && cpu.at <= next) submissions[1] = cpu;
+      if (!submissions[1] && (next === cpuAt || next === deadline)) {
+        const cpu = this.chooseCpu(phase, next);
+        if (declaration) this.cpuDeclaration = cpu;
+        else this.cpuExecution = cpu;
+        this.deadlineReached[phase][1] = cpuAt > next;
+        submissions[1] = { command: cpu.command, at: next };
+      }
       if (next === deadline) {
         this.normalExpired = true;
-        if (!submissions[1]) {
-          this.deadlineReached[phase][1] = true;
-          submissions[1] = { command: cpu.command, at: next };
-        }
         if (!submissions[0]) {
           this.deadlineReached[phase][0] = true;
           if (this.selection) submissions[0] = { command: this.selection, at: next };
@@ -260,9 +339,9 @@ export class Battle {
         continue;
       }
       const playerDeclarationAt = this.declarations[0] ? Infinity : this.declarationDeadline;
-      const cpuDeclarationAt = this.declarations[1] ? Infinity : Math.min(this.cpuDeclaration.at, this.declarationDeadline);
-      const cpuExecutionAt = !this.executions[1] && this.cpuExecution && this.cpuExecution.at <= this.executionDeadline
-        ? this.cpuExecution.at : Infinity;
+      const cpuDeclarationAt = this.declarations[1] ? Infinity : Math.min(this.cpuDeclarationAt, this.declarationDeadline);
+      const cpuExecutionAt = !this.executions[1] && this.cpuExecutionAt <= this.executionDeadline
+        ? this.cpuExecutionAt : Infinity;
       const resolveAt = this.declarationsCompletedAt === null ? Infinity
         : Math.max(this.declarationsCompletedAt, this.executions.every(Boolean) ? this.now : this.executionDeadline);
       const next = Math.min(playerDeclarationAt, cpuDeclarationAt, cpuExecutionAt, resolveAt);
@@ -274,12 +353,13 @@ export class Battle {
         this.submitDeclaration(0, { command: this.selection ?? this.config.rules.defaultDeclaration, at: next });
       }
       else if (next === cpuDeclarationAt) {
-        this.deadlineReached.declaration[1] = this.cpuDeclaration.at > next;
+        this.deadlineReached.declaration[1] = this.cpuDeclarationAt > next;
+        this.cpuDeclaration = this.chooseCpu('declaration', next);
         this.submitDeclaration(1, { command: this.cpuDeclaration.command, at: next });
       }
-      else if (next === cpuExecutionAt && this.cpuExecution) this.execute(1, this.cpuExecution);
-      else if (!this.executions.some(Boolean) && this.cpuExecution) {
-        this.deadlineReached.execution[1] = true;
+      else if (next === cpuExecutionAt || !this.executions.some(Boolean)) {
+        this.deadlineReached.execution[1] = this.cpuExecutionAt > next;
+        this.cpuExecution = this.chooseCpu('execution', next);
         this.execute(1, { command: this.cpuExecution.command, at: next });
       } else this.resolve(next);
     }
@@ -287,10 +367,11 @@ export class Battle {
 
   private submitDeclaration(side: Side, submission: Submission) {
     this.declarations[side] = submission;
-    if (side === 0) this.selection = null;
-    else {
-      this.cpuExecution = planCpu(this.options.cpu, 'execution', submission.at, this.config, this.random);
-      if (this.executions[0]) this.executionDeadline = Math.max(this.executionDeadline, this.cpuExecution.at);
+    if (side === 0) {
+      this.selection = null;
+    } else {
+      this.cpuExecutionAt = this.cpuDueAt(submission.at, 'execution');
+      if (this.executions[0]) this.executionDeadline = Math.max(this.executionDeadline, this.cpuExecutionAt);
     }
     if (this.declarations.every(Boolean)) {
       this.declarationsCompletedAt = submission.at;
@@ -298,23 +379,51 @@ export class Battle {
         this.executionDeadline = submission.at + this.config.rules.firstInputLimitMs;
       }
     }
+    if (side === 0) this.submitForcedPlayerRotation(submission.at);
+  }
+
+  private submitForcedPlayerRotation(at: number) {
+    if (forcesRotation(this.skillStates[0])) this.execute(0, { command: 'ROT', at });
   }
 
   private execute(side: Side, submission: Submission) {
     const alreadyStarted = this.executions.some(Boolean);
     this.executions[side] = submission;
-    if (!alreadyStarted) {
+    if (this.pace === 'fast' && !alreadyStarted) {
       const graceDeadline = submission.at + this.config.rules.secondInputGraceMs;
       // プレイヤーが先に確定しても、NPCは予定の思考時間を使う。
-      this.executionDeadline = side === 0 ? Math.max(graceDeadline, this.cpuExecution?.at ?? 0) : graceDeadline;
+      this.executionDeadline = side === 0 ? Math.max(graceDeadline, Number.isFinite(this.cpuExecutionAt) ? this.cpuExecutionAt : 0) : graceDeadline;
     }
   }
 
   private resolve(at: number) {
     const [player, cpu] = this.declarations;
-    if (!player || !cpu) throw new Error('公開宣言がありません。');
+    if (!player || !cpu || !this.cpuDeclaration) throw new Error('公開宣言がありません。');
     const normal = this.pace === 'normal';
-    const verdict = resolveTurn([player.command, cpu.command], this.executions, this.config, this.random, {}, !normal);
+    const staminaBefore = this.stamina;
+    const complete = this.executions.every(Boolean);
+    const settleStamina = (side: Side) => {
+      const command = this.executions[side]?.command ?? null;
+      const next = finishAction(staminaBefore[side], command, this.config);
+      if (!complete && command && isSkill(command)) next.chain = staminaBefore[side].chain;
+      return next;
+    };
+    const nextStamina: Pair<StaminaState> = [settleStamina(0), settleStamina(1)];
+    const bonuses: Pair<number> = [attackChainBonus(nextStamina[0].chain, this.config), attackChainBonus(nextStamina[1].chain, this.config)];
+    const prepared = prepareSkills(this.skillStates, this.executions, this.config);
+    const verdict = resolveTurn([player.command, cpu.command], this.executions, this.config, this.random, {}, !normal, bonuses, prepared);
+    const skillRecord = (side: Side) => finishSkillAction(this.skillStates[side], prepared[side],
+      this.executions[side]?.command ?? null, complete, skillWasInterrupted(verdict, side), this.config);
+    const skillLog: Pair<SkillRecord> = [skillRecord(0), skillRecord(1)];
+    for (const side of [0, 1] as const) {
+      if (skillLog[side].event === 'deployed') nextStamina[side].stamina = this.config.character.maxStamina;
+    }
+    this.skillStates = [skillLog[0].after, skillLog[1].after];
+    this.stamina = nextStamina;
+    const staminaLog = (side: Side) => ({
+      before: staminaBefore[side], after: nextStamina[side], attackAllowed: canAttack(staminaBefore[side], this.config),
+      chainBonusApplied: verdict.damage.some(hit => hit.target !== side && (hit.resource === 'hp' || this.config.damage.chainBonusOnAHP)) ? bonuses[side] : 0,
+    });
     const before = this.fighters;
     this.fighters = applyVerdict(before, verdict);
     const declarationEnd = Math.max(player.at, cpu.at);
@@ -329,6 +438,9 @@ export class Battle {
         execution: [left ? left.at - (this.executionStarted ?? player.at) : null,
           right ? right.at - (this.executionStarted ?? cpu.at) : null] },
       deadlineReached: this.deadlineReached,
+      stamina: [staminaLog(0), staminaLog(1)],
+      skills: skillLog,
+      cpu: { kind: this.options.cpu.kind, declaration: this.cpuDeclaration, execution: this.executions[1] ? this.cpuExecution : null },
       declarationMatches: [left ? player.command === left.command : null, right ? cpu.command === right.command : null],
       changes: [0, 1].map(side => ({ hp: this.fighters[side].hp - before[side].hp,
         ahp: this.fighters[side].ahp - before[side].ahp, points: this.fighters[side].points - before[side].points })) as Pair<Fighter>,
@@ -350,8 +462,10 @@ export class Battle {
     this.selection = null;
     this.declarations = [null, null];
     this.executions = [null, null];
-    this.cpuDeclaration = planCpu(this.options.cpu, 'declaration', this.now, this.config, this.random);
+    this.cpuDeclaration = null;
+    this.cpuDeclarationAt = this.cpuDueAt(this.now, 'declaration');
     this.cpuExecution = null;
+    this.cpuExecutionAt = Infinity;
   }
 }
 

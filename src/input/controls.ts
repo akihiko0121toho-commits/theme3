@@ -1,5 +1,5 @@
 import type { Action, Parameters } from '../config/parameters.ts';
-import type { Command } from '../battle/types.ts';
+import type { BasicCommand } from '../battle/types.ts';
 
 export function controlLabel(code: string) {
   return code.startsWith('Key') ? code.slice(3) : code === 'Escape' ? 'Esc' : code;
@@ -12,12 +12,13 @@ export function padLabel(index: number) {
 }
 
 export class Controls {
-  private selection?: Command;
+  private selection?: BasicCommand | 'SKILL';
   private confirm = false;
   private keys = new Set<string>();
   private pads = new Map<number, Set<number>>();
   private activePad: number | null = null;
   private initialized = false;
+  hintDevice: 'keyboard' | 'gamepad' | 'touch' = 'keyboard';
 
   constructor(
     privateConfig: Parameters['input'],
@@ -39,6 +40,7 @@ export class Controls {
       event.preventDefault();
       if (event.repeat || this.keys.has(event.code)) return;
       this.keys.add(event.code);
+      this.hintDevice = 'keyboard';
       this.press(action);
     });
     window.addEventListener('keyup', event => this.keys.delete(event.code));
@@ -80,6 +82,7 @@ export class Controls {
     const devices = Array.from(navigator.getGamepads?.() ?? []).filter((pad): pad is Gamepad => pad !== null);
     if (this.activePad !== null && !devices.some(device => device.index === this.activePad)) {
       this.activePad = null;
+      if (this.hintDevice === 'gamepad') this.hintDevice = 'keyboard';
       this.resetQueue();
       this.suspend();
       gameActive = false;
@@ -99,6 +102,7 @@ export class Controls {
       for (const [action, index] of Object.entries(this.config.gamepad) as [Action, number][]) {
         if ((paused && action !== 'PAUSE') || !held.has(index) || previous.has(index)) continue;
         this.activePad = pad.index;
+        this.hintDevice = 'gamepad';
         this.press(action);
       }
     }

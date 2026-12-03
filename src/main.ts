@@ -1,15 +1,22 @@
 import { parameters, type Action } from './config/parameters.ts';
+import { demoOptions, makeDemoParameters } from './config/demo.ts';
+import { demoGuide } from './ui/demo-guide.ts';
 import { validateParameters, validSeed } from './config/validate.ts';
 import { Battle, type MatchOptions, type BattleView } from './battle/controller.ts';
-import { commands, isAttack, type Command, type Pace, type Rule } from './battle/types.ts';
+import { commands, executionCommands, isAttack, type BasicCommand, type Command, type Pace, type Rule } from './battle/types.ts';
 import { Controls, controlLabel, padLabel } from './input/controls.ts';
 import { arenaMarkup, renderArena } from './ui/arena.ts';
-import { formatMultiplier, names, renderTendencies, TriangleDisplay, triangleMarkup } from './ui/commands.ts';
+import { battleLogMarkup, cpuLabels } from './ui/battle-log.ts';
+import type { Cpu } from './cpu/basic.ts';
+import { DamageMeter } from './ui/damage-meter.ts';
+import { formatMultiplier, names, renderStamina, renderTendencies, staminaMarkup, TriangleDisplay, triangleMarkup } from './ui/commands.ts';
 import './style.css';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 const gameTitle = '天津爛漫！';
-const errors = validateParameters(parameters);
+const demo = app.dataset.edition === 'demo';
+const battleParameters = demo ? makeDemoParameters() : parameters;
+const errors = validateParameters(battleParameters);
 if (errors.length) {
   const title = document.createElement('h1');
   title.textContent = 'パラメータを確認してください';
@@ -25,27 +32,31 @@ if (errors.length) {
 function setup() {
   let battle: Battle | null = null;
   let lastOptions: MatchOptions | null = null;
-  let lastLog: ReturnType<Battle['exportLog']> | null = null;
   let paused = false;
   let gameTime = 0;
   let wallStart = 0;
   let triangleDisplay = new TriangleDisplay();
+  let damageMeters: { hp: DamageMeter; ahp: DamageMeter }[] = [];
   let renderedTurns = -1;
   let frameTime = performance.now();
   let lastRender = '';
   let padMessage = '';
   let notice = '';
-  let mode: 'versus' | 'training' = 'versus';
-  const cpuByMode: Record<typeof mode, 'random' | 'fixed'> = { versus: 'random', training: 'fixed' };
+  let tutorialDone = false;
+  type MatchMode = 'versus' | 'training';
+  let mode: MatchMode = 'versus';
+  const cpuByMode: Record<MatchMode, Cpu['kind']> = { versus: 'weighted', training: 'fixed' };
   let selectedRule: Rule = 'standard';
   let selectedPace: Pace = 'normal';
   let selectedUI = 'default';
   let selectedMultipliers = 'default';
+  let staminaEnabled = parameters.stamina.enabled;
+  let chainEnabled = parameters.stamina.chainEnabled;
   let normalLimits = { ...parameters.normal };
   const selectOption = (value: string, label: string, selected: string) =>
     `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`;
   let selectedSeed = parameters.defaultSeed;
-  let fixedDeclaration: Command = 'ATT';
+  let fixedDeclaration: BasicCommand = 'ATT';
   let fixedExecution: Command = 'ATT';
 
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
@@ -60,7 +71,8 @@ function setup() {
   });
 
   function shell(content: string) {
-    app.innerHTML = `<header class="masthead"><button class="brand" data-action="home" type="button">${gameTitle}</button><span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
+    const brand = demo ? `<span class="brand">${gameTitle}</span>` : `<button class="brand" data-action="home" type="button">${gameTitle}</button>`;
+    app.innerHTML = `<header class="masthead">${brand}<span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
     $('#pad-status').textContent = padMessage;
   }
 
@@ -83,8 +95,8 @@ function setup() {
       </div></section>`);
   }
 
-  function choiceOptions(selected: Command) {
-    return commands.map(command => `<option value="${command}" ${command === selected ? 'selected' : ''}>${names[command]}</option>`).join('');
+  function choiceOptions(selected: Command, allowSkills = false) {
+    return (allowSkills ? executionCommands : commands).map(command => `<option value="${command}" ${command === selected ? 'selected' : ''}>${names[command]}</option>`).join('');
   }
 
   function settings() {
@@ -118,12 +130,12 @@ function setup() {
           <small>空欄は無制限。期限に未選択なら選び直せます。</small>
         </div>
         <label>対戦相手<select id="cpu-choice" name="cpu">
-        <option value="random" ${fixed ? '' : 'selected'}>ランダム</option>
-        <option value="fixed" ${fixed ? 'selected' : ''}>固定手</option>
-        <option disabled>パターン（第2段階）</option><option disabled>反応型・公開情報参照（第2段階）</option><option disabled>反応型・後出し（第2段階）</option></select></label>
+        ${Object.entries(cpuLabels).filter(([kind]) => mode === 'training' || kind === 'weighted').map(([value, label]) => selectOption(value, label, cpuByMode[mode])).join('')}</select></label>
         <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの宣言<select name="declare" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedDeclaration)}</select></label>
-        <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの実行<select name="execute" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedExecution)}</select></label>
+        <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの実行<select name="execute" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedExecution, true)}</select></label>
         <label>乱数シード<input name="seed" type="number" step="1" min="0" max="4294967295" required value="${selectedSeed}"></label>
+        <label class="comparison-option"><input type="checkbox" name="stamina" ${staminaEnabled ? 'checked' : ''}>スタミナ制限</label>
+        <label class="comparison-option"><input type="checkbox" name="chain" ${chainEnabled ? 'checked' : ''}>チェイン補正</label>
         <p class="form-error" id="form-error" role="alert"></p>
         <div class="actions"><button class="primary" type="submit">対戦開始</button>${back}</div>
       </form>
@@ -132,12 +144,12 @@ function setup() {
         <p>攻撃 → 虚撃 → 反撃 → 攻撃 の順に、矢印の先の手に勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
         <p>HPが0になるとKO、武器耐久（AHP）が0になると武器破壊で決着します。標準ルールで上限まで進んだ場合は、判定ポイントで勝敗が決まります。</p>
       </details>
-      ${lastLog ? '<button type="button" data-action="export">直前の対戦ログを保存</button>' : ''}
       <p id="notice" class="notice"></p></section>`);
     $('#notice').textContent = notice;
     $<HTMLSelectElement>('#cpu-choice').addEventListener('change', event => {
-      const fixedSelected = (event.currentTarget as HTMLSelectElement).value === 'fixed';
-      cpuByMode[mode] = fixedSelected ? 'fixed' : 'random';
+      const kind = (event.currentTarget as HTMLSelectElement).value as Cpu['kind'];
+      const fixedSelected = kind === 'fixed';
+      cpuByMode[mode] = kind;
       for (const field of app.querySelectorAll<HTMLElement>('.fixed-cpu')) {
         field.hidden = !fixedSelected;
         field.querySelector('select')!.disabled = !fixedSelected;
@@ -171,29 +183,36 @@ function setup() {
       }
       selectedRule = form.get('rule') === 'ko' ? 'ko' : 'standard';
       selectedSeed = seed;
-      const fixedSelected = form.get('cpu') === 'fixed';
-      if (fixedSelected) {
-        fixedDeclaration = form.get('declare') as Command;
+      const cpuKind = form.get('cpu') as Cpu['kind'];
+      if (cpuKind === 'fixed') {
+        fixedDeclaration = form.get('declare') as BasicCommand;
         fixedExecution = form.get('execute') as Command;
       }
-      start({ rule: selectedRule, seed, pace: selectedPace, normalLimits,
+      staminaEnabled = form.has('stamina');
+      chainEnabled = form.has('chain');
+      start({ staminaEnabled, chainEnabled, rule: selectedRule, seed, pace: selectedPace, normalLimits,
         triangleUI: selectedUI === 'default' ? undefined : selectedUI === 'triangle',
         multiplierDifference: selectedMultipliers === 'default' ? undefined : selectedMultipliers === 'different',
         reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-        cpu: fixedSelected
-        ? { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } : { kind: 'random' } });
+        cpu: cpuKind === 'fixed'
+        ? { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } : { kind: cpuKind } });
     });
   }
 
   function fighter(side: number, name: string) {
     return `<section class="fighter-card fighter-${side}"><div class="fighter-name"><strong>${name}</strong><span id="pts-${side}"></span></div>
         <div class="meter-line"><span>HP</span><meter id="hp-${side}" min="0" aria-label="${name}のHP"></meter><span id="hp-num-${side}"></span></div>
-        <div class="meter-line"><span>AHP</span><meter id="ahp-${side}" min="0" aria-label="${name}の武器耐久"></meter><span id="ahp-num-${side}"></span></div></section>`;
+        <div class="meter-line"><span>AHP</span><meter id="ahp-${side}" min="0" aria-label="${name}の武器耐久"></meter><span id="ahp-num-${side}"></span></div>${staminaMarkup(side)}</section>`;
+  }
+
+  function startDemo() {
+    start(demoOptions(crypto.getRandomValues(new Uint32Array(1))[0],
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches));
   }
 
   function start(options: MatchOptions) {
     lastOptions = options;
-    battle = new Battle(parameters, options);
+    battle = new Battle(battleParameters, options);
     const view = battle.view;
     const triangle = battle.triangleUI;
     triangleDisplay = new TriangleDisplay();
@@ -209,37 +228,56 @@ function setup() {
       <div class="match-head">${fighter(0, 'あなた')}<div class="turn"><span>ターン</span><strong id="turn"></strong>
       <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
       ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
-      ${arenaMarkup()}
-      <section class="command-panel" aria-label="戦闘操作">
-        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time>
+      ${triangle ? '' : arenaMarkup()}
+      <section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
+        <div class="phase-info"><strong id="phase"></strong>${demo ? '<span id="guide-label" hidden>操作ガイド</span>' : ''}<span id="lock" aria-live="polite"></span>${demo ? '' : '<time id="remaining"></time>'}
           ${triangle && battle.pace === 'normal' ? '<button type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}</div>
         <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
-        ${triangle ? `<div class="thinking-board">${triangleMarkup(0, view, label)}${triangleMarkup(1, view, label)}
-          <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
-          <div class="command-row triangle-actions">${commandButtons(true)}</div>
-        </div>` : `<div class="command-row">${commandButtons(false)}</div>
-          <p id="history"></p>`}
+        ${triangle ? '' : `<div class="command-row">${commandButtons(false)}${decisionButtons()}</div><p id="history"></p>`}
       </section>
+      ${triangle ? arenaMarkup(`<div class="arena-controls" aria-label="戦闘操作">
+        ${triangleMarkup(0, view, label, pad)}${triangleMarkup(1, view, label, pad)}
+        <div class="command-row arena-defense" role="group" aria-label="足元の防御コマンド">${commandButtons(true)}</div>
+        <div class="command-row arena-decisions" role="group" aria-label="スキルと決定">${decisionButtons()}</div>
+        <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
+      </div>`) : ''}
       <dialog id="pause-dialog"><h2>一時停止</h2><div class="actions">
       <button class="primary" data-action="resume" type="button" autofocus>再開</button>
-      <button data-action="interrupt" type="button">中断して設定へ</button></div></dialog></section>`);
+      ${demo ? '<button data-action="restart-demo" type="button">はじめから</button>' : '<button data-action="interrupt" type="button">中断して設定へ</button>'}</div></dialog></section>`);
     $('#pause-dialog').addEventListener('cancel', event => event.preventDefault());
+    const meterDuration = options.reducedMotion ? 0 : parameters.damageMeterDurationMs;
+    damageMeters = view.fighters.map((fighter, side) => ({
+      hp: new DamageMeter($<HTMLMeterElement>(`#hp-${side}`), view.maxHP, fighter.hp, meterDuration),
+      ahp: new DamageMeter($<HTMLMeterElement>(`#ahp-${side}`), view.maxAHP, fighter.ahp, meterDuration),
+    }));
     renderBattle(view);
 
     function commandButtons(defenseOnly: boolean) {
       return commands.filter(command => !defenseOnly || !isAttack(command)).map(command =>
         `<button type="button" data-command="${command}" aria-pressed="false">
           <strong>${names[command]}${isAttack(command) ? ` <small>${formatMultiplier(view.multipliers[command])}</small>` : ''}</strong>
-          <span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span></button>`).join('') +
+          <span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span></button>`).join('');
+    }
+
+    function decisionButtons() {
+      return `<button class="skill-command" type="button" data-action="skill" aria-pressed="false" hidden>
+        <strong id="skill-command-name"></strong><span><kbd>${label('SKILL')}</kbd> <small>${pad('SKILL')}</small></span></button>` +
         `<button class="primary confirm" type="button" data-action="confirm"><strong>決定</strong><span><kbd>${label('CONFIRM')}</kbd> <small>${pad('CONFIRM')}</small></span></button>`;
     }
   }
 
   function renderBattle(view: BattleView) {
+    let metersAnimating = false;
+    view.fighters.forEach((fighter, side) => {
+      const meters = damageMeters[side];
+      const hpAnimating = meters.hp.update(fighter.hp, gameTime);
+      const ahpAnimating = meters.ahp.update(fighter.ahp, gameTime);
+      metersAnimating ||= hpAnimating || ahpAnimating;
+    });
     const animating = view.phase === 'reveal' || view.phase === 'reasoning';
     const timed = (view.phase === 'declaration' || view.phase === 'execution') && Number.isFinite(view.remaining);
-    const remaining = $('#remaining');
-    remaining.textContent = timed ? `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`
+    const remaining = app.querySelector('#remaining');
+    if (remaining) remaining.textContent = timed ? `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`
       : view.expired ? '期限到達' : animating || view.phase === 'effect' ? '' : '無制限';
     const countdown = $<HTMLProgressElement>('#countdown');
     countdown.hidden = !timed;
@@ -249,17 +287,15 @@ function setup() {
     const step = view.phase === 'reasoning' ? Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs) : -1;
     const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.confirmed, view.selection,
       view.declarations, view.result?.turn, view.expired, step]);
-    if (snapshot === lastRender) return;
+    if (snapshot === lastRender) return metersAnimating;
     lastRender = snapshot;
     $('#turn').textContent = view.maxTurn === null ? `${view.turn} / 上限なし` : `${view.turn} / ${view.maxTurn}`;
     view.fighters.forEach((fighter, side) => {
       for (const resource of ['hp', 'ahp'] as const) {
-        const element = $<HTMLMeterElement>(`#${resource}-${side}`);
-        element.max = resource === 'hp' ? view.maxHP : view.maxAHP;
-        element.value = fighter[resource];
         $(`#${resource}-num-${side}`).textContent = fighter[resource].toFixed(1);
       }
       $(`#pts-${side}`).textContent = `${fighter.points} 点`;
+      renderStamina(app, view, side);
       const declaration = view.declarations[side];
       const text = app.querySelector(`#declaration-${side}`);
       if (text) text.textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration]
@@ -267,16 +303,34 @@ function setup() {
     });
     const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
     $('#phase').textContent = phaseLabels[view.phase];
-    $('#lock').textContent = view.phase === 'effect' && view.result
+    if (demo && view.completedTurns > 0) tutorialDone = true;
+    const guide = demo && !tutorialDone && view.turn === 1 ? demoGuide(view) : null;
+    if (demo) {
+      $('#guide-label').hidden = !guide;
+      app.dataset.guide = guide?.focus ?? '';
+    }
+    $('#lock').textContent = guide?.text ?? (view.phase === 'execution' && view.skills[0].forcedRotation
+      ? '展開の最終ターン・五行転回を自動確定'
+      : view.phase === 'effect' && view.result
       ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
       : view.phase === 'reasoning' ? '仮の読み合い'
       : animating ? '双方の宣言を公開'
       : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
         : view.expired ? '手を選んで決定してください' : '手を選んで決定')
-      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
+      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定');
     for (const button of app.querySelectorAll<HTMLButtonElement>('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
-      button.disabled = view.inputLocked;
+      const attackBlocked = view.phase === 'execution' && !view.stamina[0].attackAllowed && isAttack(button.dataset.command as Command);
+      button.disabled = view.inputLocked || attackBlocked;
+      button.classList.toggle('attack-blocked', attackBlocked);
+    }
+    const skill = view.skills[0].available;
+    const skillButton = app.querySelector<HTMLButtonElement>('[data-action="skill"]');
+    if (skillButton) {
+      skillButton.hidden = view.phase !== 'execution' || !skill;
+      skillButton.disabled = skillButton.hidden || view.inputLocked;
+      skillButton.setAttribute('aria-pressed', String(skill !== null && skill === view.selection));
+      $('#skill-command-name').textContent = skill ? names[skill] : '';
     }
     $<HTMLButtonElement>('[data-action="confirm"]').disabled = view.inputLocked || !view.selection;
     const history = app.querySelector('#history');
@@ -289,21 +343,26 @@ function setup() {
       }
     }
     renderArena(app, view);
+    return metersAnimating;
   }
 
   function result() {
     if (!battle) return;
-    lastLog = battle.exportLog(false, performance.now() - wallStart);
-    const { winner, reasons } = lastLog.outcome!;
+    const log = battle.exportLog(false, performance.now() - wallStart);
+    const { winner, reasons } = log.outcome!;
     const ending = winner === 0 ? 'あなたの勝利' : winner === 1 ? 'CPUの勝利' : '引き分け';
     const final = battle.view.fighters;
+    if (demo) {
+      tutorialDone = true;
+      app.dataset.guide = '';
+    }
     shell(`<section class="menu result"><p class="result-reason">${reasons.join('・')}</p><h1>${ending}</h1>
-      <div class="result-stats"><div><span>ターン数</span><strong>${lastLog.turns.length}</strong></div>
-      <div><span>試合時間</span><strong>${(lastLog.activeTimeMs / 1000).toFixed(1)} 秒</strong></div>
+      <div class="result-stats"><div><span>ターン数</span><strong>${log.turns.length}</strong></div>
+      <div><span>試合時間</span><strong>${(log.activeTimeMs / 1000).toFixed(1)} 秒</strong></div>
       <div><span>ポイント（あなた / CPU）</span><strong>${final[0].points} / ${final[1].points}</strong></div></div>
-      <div class="actions"><button class="primary" data-action="rematch">同じ条件で再戦</button>
-      <button data-action="settings">設定</button><button data-action="home">タイトル</button>
-      <button data-action="export">対戦ログを保存</button></div></section>`);
+      <div class="actions"><button class="primary" data-action="rematch">${demo ? '再戦する' : '同じ条件で再戦'}</button>
+      ${demo ? '' : '<button data-action="settings">設定</button><button data-action="home">タイトル</button>'}</div>
+      ${battleLogMarkup(log, !demo)}</section>`);
     battle = null;
     controls.releasePad();
   }
@@ -319,26 +378,18 @@ function setup() {
   }
 
   function abort() {
-    if (battle) lastLog = battle.exportLog(true, performance.now() - wallStart);
-    notice = lastLog?.interrupted ? '対戦を中断しました。ここから直前のログを保存できます。' : '';
+    notice = '対戦を中断しました。';
     settings();
-  }
-
-  function exportLog() {
-    if (!lastLog) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...lastLog, commandNames: names }, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `tenshin-ranman-${lastLog.options.seed}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   app.addEventListener('click', event => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('button');
     if (!button || button.disabled) return;
-    const command = button.dataset.command as Command | undefined;
+    if (event instanceof PointerEvent && playActive()) {
+      controls.hintDevice = event.pointerType === 'touch' ? 'touch' : 'keyboard';
+    }
+    const command = button.dataset.command as BasicCommand | undefined;
     if (command && !paused) controls.press(command);
     switch (button.dataset.action) {
       case 'home': if (playActive()) setPaused(true); else title(); break;
@@ -346,7 +397,9 @@ function setup() {
       case 'versus': mode = 'versus'; settings(); break;
       case 'training': mode = 'training'; settings(); break;
       case 'settings': settings(); break;
-      case 'rematch': if (lastOptions) start(lastOptions); break;
+      case 'rematch': if (demo) startDemo(); else if (lastOptions) start(lastOptions); break;
+      case 'restart-demo': startDemo(); break;
+      case 'skill': if (!paused) controls.press('SKILL'); break;
       case 'confirm': if (!paused) controls.press('CONFIRM'); break;
       case 'skip': if (!paused && battle) {
         controls.resetQueue();
@@ -356,7 +409,6 @@ function setup() {
       case 'pause': setPaused(true); break;
       case 'resume': setPaused(false); break;
       case 'interrupt': abort(); break;
-      case 'export': exportLog(); break;
     }
   });
 
@@ -365,14 +417,18 @@ function setup() {
     frameTime = at;
     const wasPaused = paused;
     controls.poll(playActive(), paused);
+    if (app.dataset.hints !== controls.hintDevice) app.dataset.hints = controls.hintDevice;
     if (battle && !paused) {
       if (!wasPaused) gameTime += elapsed;
-      battle.advance(gameTime, controls.consume());
-      if (battle.view.phase === 'result') result();
-      else renderBattle(battle.view);
+      const input = controls.consume();
+      if (battle.view.phase !== 'result') battle.advance(gameTime, input);
+      const view = battle.view;
+      const metersAnimating = renderBattle(view);
+      if (view.phase === 'result' && !metersAnimating) result();
     }
     requestAnimationFrame(frame);
   }
-  title();
+  if (demo) startDemo();
+  else title();
   requestAnimationFrame(frame);
 }
