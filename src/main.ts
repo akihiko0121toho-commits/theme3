@@ -32,6 +32,7 @@ function setup() {
   let padMessage = '';
   let notice = '';
   let mode: 'versus' | 'training' = 'versus';
+  const cpuByMode: Record<typeof mode, 'random' | 'fixed'> = { versus: 'random', training: 'fixed' };
   let selectedRule: Rule = 'standard';
   let selectedSeed = parameters.defaultSeed;
   let fixedDeclaration: Command = 'ATT';
@@ -66,8 +67,8 @@ function setup() {
     battle = null;
     shell(`<section class="menu"><h1>モード選択</h1>
       <div class="mode-grid">
-        <button class="mode-card" data-action="versus"><strong>通常対戦</strong><span>ランダムCPUと一対一で対戦する</span></button>
-        <button class="mode-card" data-action="training"><strong>トレーニング</strong><span>宣言・実行を固定したCPUで判定を試す</span></button>
+        <button class="mode-card" data-action="versus"><strong>通常対戦</strong><span>CPUと一対一で対戦する</span></button>
+        <button class="mode-card" data-action="training"><strong>トレーニング</strong><span>固定手などで戦闘判定を試す</span></button>
         <button class="mode-card" disabled><strong>自動戦闘</strong><span>第4段階で追加予定</span></button>
       </div></section>`);
   }
@@ -81,28 +82,38 @@ function setup() {
     paused = false;
     controls.releasePad();
     const back = lastOptions ? '<button type="button" data-action="rematch">同じ条件で再戦</button>' : '';
+    const fixed = cpuByMode[mode] === 'fixed';
     shell(`<section class="menu"><button class="text-button" type="button" data-action="modes">‹ モード選択</button>
       <h1>${mode === 'versus' ? '通常対戦' : 'トレーニング'}</h1>
       <form id="match-settings" class="settings">
         <label>ルール<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
         <option value="ko" ${selectedRule === 'ko' ? 'selected' : ''}>KO系（${parameters.rules.koMaxTurns ?? '上限なし'}）</option></select></label>
-        <label>対戦相手<select name="cpu">
-        ${mode === 'training' ? '<option>固定手</option>' : '<option>ランダム</option>'}
+        <label>対戦相手<select id="cpu-choice" name="cpu">
+        <option value="random" ${fixed ? '' : 'selected'}>ランダム</option>
+        <option value="fixed" ${fixed ? 'selected' : ''}>固定手</option>
         <option disabled>パターン（第2段階）</option><option disabled>反応型・公開情報参照（第2段階）</option><option disabled>反応型・後出し（第2段階）</option></select></label>
-        ${mode === 'training' ? `<label>CPUの宣言<select name="declare">${choiceOptions(fixedDeclaration)}</select></label>
-        <label>CPUの実行<select name="execute">${choiceOptions(fixedExecution)}</select></label>` : ''}
+        <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの宣言<select name="declare" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedDeclaration)}</select></label>
+        <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの実行<select name="execute" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedExecution)}</select></label>
         <label>乱数シード<input name="seed" type="number" step="1" min="0" max="4294967295" required value="${selectedSeed}"></label>
         <p class="form-error" id="form-error" role="alert"></p>
         <div class="actions"><button class="primary" type="submit">対戦開始</button>${back}</div>
       </form>
       <details open><summary>操作と勝敗</summary>
-        <p>宣言と実行でそれぞれ手を選び、独立した決定ボタンで確定します。宣言は双方同時に公開されます。</p>
+        <p>宣言は確定した時点で公開され、すぐに実行を選べます。実行内容は判定まで伏せられます。</p>
         <p>攻撃は アタック → フェイント → カウンター → アタック の順で勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
         <p>HPが0になるとKO、武器耐久（AHP）が0になると武器破壊で決着します。標準ルールで上限まで進んだ場合は、判定ポイントで勝敗が決まります。</p>
       </details>
       ${lastLog ? '<button type="button" data-action="export">直前の対戦ログを保存</button>' : ''}
       <p id="notice" class="notice"></p></section>`);
     $('#notice').textContent = notice;
+    $<HTMLSelectElement>('#cpu-choice').addEventListener('change', event => {
+      const fixedSelected = (event.currentTarget as HTMLSelectElement).value === 'fixed';
+      cpuByMode[mode] = fixedSelected ? 'fixed' : 'random';
+      for (const field of app.querySelectorAll<HTMLElement>('.fixed-cpu')) {
+        field.hidden = !fixedSelected;
+        field.querySelector('select')!.disabled = !fixedSelected;
+      }
+    });
     $('#match-settings').addEventListener('submit', event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget as HTMLFormElement);
@@ -113,12 +124,13 @@ function setup() {
       }
       selectedRule = form.get('rule') === 'ko' ? 'ko' : 'standard';
       selectedSeed = seed;
-      if (mode === 'training') {
+      const fixedSelected = form.get('cpu') === 'fixed';
+      if (fixedSelected) {
         fixedDeclaration = form.get('declare') as Command;
         fixedExecution = form.get('execute') as Command;
       }
-      start({ rule: selectedRule, seed, cpu: mode === 'versus' ? { kind: 'random' }
-        : { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } });
+      start({ rule: selectedRule, seed, cpu: fixedSelected
+        ? { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } : { kind: 'random' } });
     });
   }
 
@@ -175,17 +187,16 @@ function setup() {
         $(`#${resource}-num-${side}`).textContent = fighter[resource].toFixed(1);
       }
       $(`#pts-${side}`).textContent = `${fighter.points} 点`;
-      $(`#declaration-${side}`).textContent = view.declarations
-        ? `${side === 0 ? 'あなた' : 'CPU'}の宣言　${names[view.declarations[side]]}`
-        : `${side === 0 ? 'あなた' : 'CPU'}の宣言　${view.picked[side] ? '確定済み' : '受付中'}`;
+      const declaration = view.declarations[side];
+      $(`#declaration-${side}`).textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration] : '受付中'}`;
     });
     const phaseLabels = { declaration: '宣言', execution: '実行', effect: '判定', result: '終了' };
     $('#phase').textContent = phaseLabels[view.phase];
     $('#lock').textContent = view.phase === 'effect' && view.result
       ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
-      : view.phase === 'execution' && view.picked.some(Boolean)
+      : view.picked.some(Boolean)
         ? view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定'
-        : view.picked[0] ? 'あなたは確定済み' : '手を選んで決定';
+        : '手を選んで決定';
     for (const button of app.querySelectorAll<HTMLButtonElement>('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
       button.disabled = view.phase === 'effect' || view.picked[0];
@@ -233,7 +244,7 @@ function setup() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(lastLog, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `amatsu-ranman-${lastLog.options.seed}.json`;
+    link.download = `tenshin-ranman-${lastLog.options.seed}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

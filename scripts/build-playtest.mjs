@@ -5,7 +5,7 @@ import { Script } from 'node:vm';
 
 const root = new URL('../', import.meta.url);
 const source = new URL('src/', root);
-const output = 'amatsu-ranman-playtest.html';
+const output = 'tenshin-ranman-playtest.html';
 
 const chunks = [];
 for (const name of (await readdir(source, { recursive: true })).filter(file => file.endsWith('.ts')).sort()) {

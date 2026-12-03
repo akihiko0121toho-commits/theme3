@@ -44,6 +44,7 @@ h1{font-size:clamp(2rem,6vw,3.3rem);margin-bottom:20px;letter-spacing:.06em}
 .text-button{background:none;border-color:transparent;padding-left:0;color:var(--muted);margin-bottom:8px}
 .settings{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 label{display:grid;gap:6px;color:#d6e0da;font-size:.92rem}
+.fixed-cpu[hidden]{display:none}
 select,input{width:100%;min-width:0;min-height:44px;color:inherit;background:#101b1e;border:1px solid var(--line);border-radius:6px;padding:8px}
 .form-error,.actions{grid-column:1/-1}
 .form-error,.notice{margin:0}
@@ -190,17 +191,17 @@ class Battle {
                    config            ;
                    options              ;
                    random              ;
-                   initialCpu     ;
           turn = 1;
           now = 0;
           started = 0;
-          executionStarted = 0;
-          deadline = 0;
-          phase        = 'declaration';
+          declarationsCompletedAt                = null;
+          executionDeadline = Infinity;
+          effectDeadline                = null;
           selection                 = null;
-          choices                          = [null, null];
-          shown                          = null;
-          cpuPlan            ;
+          declarations                          = [null, null];
+          executions                          = [null, null];
+          cpuDeclaration            ;
+          cpuExecution                    = null;
           fighters               ;
           outcome                 = null;
                    turns            = [];
@@ -211,25 +212,37 @@ class Battle {
     if (errors.length) throw new Error(errors.join('\n'));
     this.config = structuredClone(config);
     this.options = structuredClone(options);
-    this.initialCpu = this.options.cpu;
     this.random = seededRandom(options.seed);
     const initial = { hp: config.character.maxHP, ahp: config.weapon.maxAHP, points: 0 };
     this.fighters = [{ ...initial }, { ...initial }];
-    this.deadline = this.config.rules.declarationLimitMs;
-    this.cpuPlan = planCpu(this.initialCpu, 'declaration', 0, this.config, this.random);
+    this.cpuDeclaration = planCpu(this.options.cpu, 'declaration', 0, this.config, this.random);
+  }
+
+          get declarationDeadline() {
+    return this.started + this.config.rules.declarationLimitMs;
   }
 
   get view() {
     const last = this.turns.at(-1);
+    const phase        = this.outcome ? 'result' : this.effectDeadline !== null ? 'effect'
+      : this.declarations[0] ? 'execution' : 'declaration';
+    const firstExecution = this.executions[0] ?? this.executions[1];
+    const executionDisplayDeadline = this.cpuExecution
+      ? Math.min(this.executionDeadline, this.declarationsCompletedAt === null ? this.declarationDeadline : Infinity)
+      : this.declarationDeadline;
+    const deadline = phase === 'declaration' ? this.declarationDeadline : phase === 'execution'
+      ? executionDisplayDeadline : this.effectDeadline ?? this.now;
+    const inputStart = phase === 'execution' ? firstExecution?.at ?? this.declarationsCompletedAt
+      ?? this.declarations[0]?.at ?? this.started : this.started;
     return {
-      phase: this.phase, turn: this.turn, maxTurn: turnLimit(this.config, this.options.rule),
-      time: this.now, remaining: Math.max(0, this.deadline - this.now),
-      inputWindow: this.phase === 'execution' && (this.choices[0] || this.choices[1])
-        ? this.config.rules.secondInputGraceMs : this.deadline - this.started,
+      phase, turn: this.turn, maxTurn: turnLimit(this.config, this.options.rule),
+      time: this.now, remaining: Math.max(0, deadline - this.now),
+      inputWindow: deadline - inputStart,
       selection: this.selection, maxHP: this.config.character.maxHP, maxAHP: this.config.weapon.maxAHP,
-      picked: this.choices.map(Boolean), declarations: this.shown?.map(move => move.command) ?? null,
+      picked: this.executions.map(Boolean),
+      declarations: this.declarations.map(move => move?.command ?? null),
       fighters: this.fighters.map(fighter => ({ ...fighter })),
-      outcome: this.outcome, result: this.phase === 'effect' || this.phase === 'result' ? last : null,
+      outcome: this.outcome, result: phase === 'effect' || phase === 'result' ? last : null,
       cpuHistory: this.config.rules.historyDisplayCount > 0
         ? this.turns.flatMap(turn => turn.executions[1] ? [turn.executions[1].command] : []).slice(-this.config.rules.historyDisplayCount) : [],
     };
@@ -245,81 +258,99 @@ class Battle {
   advance(at        , input                                             = {}) {
     if (!Number.isFinite(at) || at < this.now) throw new Error('戦闘時刻は単調増加にしてください。');
     this.drain(at, false);
-    if (this.phase !== 'result') this.now = at;
-    if ((this.phase === 'declaration' || this.phase === 'execution') && !this.choices[0]) {
-      if (input.selection) this.selection = input.selection;
-      if (input.confirm && this.selection) this.submit(0, { command: this.selection, at });
+    if (!this.outcome) this.now = at;
+    if (!this.outcome && this.effectDeadline === null) {
+      const declared = this.declarations[0] !== null;
+      if (!declared || (!this.executions[0] && at <= this.executionDeadline)) {
+        if (input.selection) this.selection = input.selection;
+        if (input.confirm && this.selection) {
+          const submission = { command: this.selection, at };
+          if (declared) this.execute(0, submission);
+          else this.submitDeclaration(0, submission);
+        }
+      }
     }
     this.drain(at, true);
   }
 
           drain(target        , inclusive         ) {
-    while (this.phase !== 'result') {
-      const cpuAt = (this.phase === 'declaration' || this.phase === 'execution') && !this.choices[1]
-        ? Math.max(this.now, this.cpuPlan.at) : Infinity;
-      const next = Math.min(cpuAt, this.deadline);
+    while (!this.outcome) {
+      if (this.effectDeadline !== null) {
+        if (inclusive ? this.effectDeadline > target : this.effectDeadline >= target) return;
+        this.now = this.effectDeadline;
+        this.finishEffect();
+        continue;
+      }
+      const playerDeclarationAt = this.declarations[0] ? Infinity : this.declarationDeadline;
+      const cpuDeclarationAt = this.declarations[1] ? Infinity : Math.min(this.cpuDeclaration.at, this.declarationDeadline);
+      const cpuExecutionAt = !this.executions[1] && this.cpuExecution && this.cpuExecution.at <= this.executionDeadline
+        ? this.cpuExecution.at : Infinity;
+      const resolveAt = this.declarationsCompletedAt === null ? Infinity
+        : Math.max(this.declarationsCompletedAt, this.executions.every(Boolean) ? this.now : this.executionDeadline);
+      const next = Math.min(playerDeclarationAt, cpuDeclarationAt, cpuExecutionAt, resolveAt);
       if (inclusive ? next > target : next >= target) return;
       this.now = next;
-      // 期限と同時刻のCPU入力も期限処理より先に評価する。
-      if (cpuAt <= this.deadline) this.submit(1, { ...this.cpuPlan, at: next });
-      else this.closePhase(next);
+      // 同時刻の入力を処理してから、期限による判定を行う。
+      if (next === playerDeclarationAt) this.submitDeclaration(0, { command: this.selection ?? this.config.rules.defaultDeclaration, at: next });
+      else if (next === cpuDeclarationAt) this.submitDeclaration(1, { command: this.cpuDeclaration.command, at: next });
+      else if (next === cpuExecutionAt && this.cpuExecution) this.execute(1, this.cpuExecution);
+      else if (!this.executions.some(Boolean) && this.cpuExecution) {
+        this.execute(1, { command: this.cpuExecution.command, at: next });
+      } else this.resolve(next);
     }
   }
 
-          submit(side      , submission            ) {
-    const otherChoice = this.choices[side === 0 ? 1 : 0];
-    this.choices[side] = submission;
-    if (otherChoice) this.closePhase(submission.at);
-    else if (this.phase === 'execution') this.deadline = submission.at + this.config.rules.secondInputGraceMs;
-  }
-
-          closePhase(at        ) {
-    if (this.phase === 'declaration') {
-      this.shown = [
-        this.choices[0] ?? { command: this.selection ?? this.config.rules.defaultDeclaration, at },
-        this.choices[1] ?? { command: this.cpuPlan.command, at },
-      ];
-      this.phase = 'execution';
-      this.executionStarted = at;
-      this.resetInput(at, this.config.rules.firstInputLimitMs);
-    } else if (this.phase === 'execution') {
-      if (!this.choices[0] && !this.choices[1]) {
-        this.submit(1, { command: this.cpuPlan.command, at });
-        return;
-      }
-      if (!this.shown) throw new Error('公開宣言がありません。');
-      const verdict = resolveTurn([this.shown[0].command, this.shown[1].command], this.choices, this.config, this.random);
-      this.fighters = applyVerdict(this.fighters, verdict);
-      this.turns.push({
-        turn: this.turn, declarations: this.shown, executions: this.choices, verdict, fighters: this.fighters,
-        durationMs: { declaration: this.executionStarted - this.startedBeforeExecution, execution: at - this.executionStarted, effect: this.config.rules.effectDurationMs },
-      });
-      this.phase = 'effect';
-      this.started = at;
-      this.deadline = at + this.config.rules.effectDurationMs;
-    } else if (this.phase === 'effect') {
-      this.outcome = matchOutcome(this.fighters, this.turn, this.config, this.options.rule);
-      if (this.outcome) {
-        this.phase = 'result';
-      } else {
-        this.turn += 1;
-        this.shown = null;
-        this.phase = 'declaration';
-        this.resetInput(at, this.config.rules.declarationLimitMs);
+          submitDeclaration(side      , submission            ) {
+    this.declarations[side] = submission;
+    if (side === 0) this.selection = null;
+    else {
+      this.cpuExecution = planCpu(this.options.cpu, 'execution', submission.at, this.config, this.random);
+      if (this.executions[0]) this.executionDeadline = Math.max(this.executionDeadline, this.cpuExecution.at);
+    }
+    if (this.declarations.every(Boolean)) {
+      this.declarationsCompletedAt = submission.at;
+      if (!this.executions.some(Boolean)) {
+        this.executionDeadline = submission.at + this.config.rules.firstInputLimitMs;
       }
     }
   }
 
-          startedBeforeExecution = 0;
+          execute(side      , submission            ) {
+    const alreadyStarted = this.executions.some(Boolean);
+    this.executions[side] = submission;
+    if (!alreadyStarted) {
+      const graceDeadline = submission.at + this.config.rules.secondInputGraceMs;
+      // プレイヤーが先に確定しても、NPCは予定の思考時間を使う。
+      this.executionDeadline = side === 0 ? Math.max(graceDeadline, this.cpuExecution?.at ?? 0) : graceDeadline;
+    }
+  }
 
-          resetInput(at        , duration        ) {
-    if (this.phase !== 'declaration' && this.phase !== 'execution') return;
-    if (this.phase === 'declaration') this.startedBeforeExecution = at;
-    this.started = at;
-    this.deadline = at + duration;
+          resolve(at        ) {
+    const [player, cpu] = this.declarations;
+    if (!player || !cpu) throw new Error('公開宣言がありません。');
+    const verdict = resolveTurn([player.command, cpu.command], this.executions, this.config, this.random);
+    this.fighters = applyVerdict(this.fighters, verdict);
+    this.turns.push({
+      turn: this.turn, declarations: [player, cpu], executions: this.executions, verdict, fighters: this.fighters,
+      durationMs: { declaration: Math.max(player.at, cpu.at) - this.started,
+        execution: at - Math.min(player.at, cpu.at), effect: this.config.rules.effectDurationMs },
+    });
+    this.effectDeadline = at + this.config.rules.effectDurationMs;
+  }
+
+          finishEffect() {
+    this.outcome = matchOutcome(this.fighters, this.turn, this.config, this.options.rule);
+    if (this.outcome) return;
+    this.turn += 1;
+    this.started = this.now;
+    this.effectDeadline = null;
+    this.declarationsCompletedAt = null;
+    this.executionDeadline = Infinity;
     this.selection = null;
-    this.choices = [null, null];
-    this.cpuPlan = planCpu(this.initialCpu, this.phase, at, this.config, this.random);
+    this.declarations = [null, null];
+    this.executions = [null, null];
+    this.cpuDeclaration = planCpu(this.options.cpu, 'declaration', this.now, this.config, this.random);
+    this.cpuExecution = null;
   }
 }
 
@@ -497,8 +528,8 @@ const parameters = {
     koMaxTurns: null                 , // 暫定。nullは無制限。数値の上限に達すると引き分け
     koWeaponBreakEndsMatch: true, // 暫定。KO系でAHP0を敗北にする
     pointsPerWin: 1, // 暫定。判定勝利で得る点数
-    declarationLimitMs: 2000, // 暫定。宣言受付のミリ秒。延ばすと選びやすい
-    firstInputLimitMs: 2000, // 暫定。最初の実行を待つ最長ミリ秒
+    declarationLimitMs: 5000, // 暫定。宣言受付のミリ秒。延ばすと選びやすい
+    firstInputLimitMs: 5000, // 暫定。最初の実行を待つ最長ミリ秒
     secondInputGraceMs: 1300, // 暫定。先手確定後の後手猶予ミリ秒
     effectDurationMs: 700, // 暫定。結果演出のミリ秒
     defaultDeclaration: 'GRD'           , // 暫定。宣言を未選択で時間切れにした時の手
@@ -534,8 +565,8 @@ const parameters = {
   },
   // ===== ランダム／固定手CPU =====
   cpu: {
-    declarationDelayMs: [800, 800]                    , // 暫定。宣言思考のミリ秒範囲。同値で固定
-    executionDelayMs: [800, 800]                    , // 暫定。実行思考のミリ秒範囲。同値で固定
+    declarationDelayMs: [5000, 5000]                    , // 暫定。宣言思考のミリ秒範囲。同値で固定
+    executionDelayMs: [5000, 5000]                    , // 暫定。実行思考のミリ秒範囲。同値で固定
   },
   // ===== 入力 =====
   input: {
@@ -767,6 +798,7 @@ function setup() {
   let padMessage = '';
   let notice = '';
   let mode                        = 'versus';
+  const cpuByMode                                          = { versus: 'random', training: 'fixed' };
   let selectedRule       = 'standard';
   let selectedSeed = parameters.defaultSeed;
   let fixedDeclaration          = 'ATT';
@@ -801,8 +833,8 @@ function setup() {
     battle = null;
     shell(`<section class="menu"><h1>モード選択</h1>
       <div class="mode-grid">
-        <button class="mode-card" data-action="versus"><strong>通常対戦</strong><span>ランダムCPUと一対一で対戦する</span></button>
-        <button class="mode-card" data-action="training"><strong>トレーニング</strong><span>宣言・実行を固定したCPUで判定を試す</span></button>
+        <button class="mode-card" data-action="versus"><strong>通常対戦</strong><span>CPUと一対一で対戦する</span></button>
+        <button class="mode-card" data-action="training"><strong>トレーニング</strong><span>固定手などで戦闘判定を試す</span></button>
         <button class="mode-card" disabled><strong>自動戦闘</strong><span>第4段階で追加予定</span></button>
       </div></section>`);
   }
@@ -816,28 +848,38 @@ function setup() {
     paused = false;
     controls.releasePad();
     const back = lastOptions ? '<button type="button" data-action="rematch">同じ条件で再戦</button>' : '';
+    const fixed = cpuByMode[mode] === 'fixed';
     shell(`<section class="menu"><button class="text-button" type="button" data-action="modes">‹ モード選択</button>
       <h1>${mode === 'versus' ? '通常対戦' : 'トレーニング'}</h1>
       <form id="match-settings" class="settings">
         <label>ルール<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
         <option value="ko" ${selectedRule === 'ko' ? 'selected' : ''}>KO系（${parameters.rules.koMaxTurns ?? '上限なし'}）</option></select></label>
-        <label>対戦相手<select name="cpu">
-        ${mode === 'training' ? '<option>固定手</option>' : '<option>ランダム</option>'}
+        <label>対戦相手<select id="cpu-choice" name="cpu">
+        <option value="random" ${fixed ? '' : 'selected'}>ランダム</option>
+        <option value="fixed" ${fixed ? 'selected' : ''}>固定手</option>
         <option disabled>パターン（第2段階）</option><option disabled>反応型・公開情報参照（第2段階）</option><option disabled>反応型・後出し（第2段階）</option></select></label>
-        ${mode === 'training' ? `<label>CPUの宣言<select name="declare">${choiceOptions(fixedDeclaration)}</select></label>
-        <label>CPUの実行<select name="execute">${choiceOptions(fixedExecution)}</select></label>` : ''}
+        <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの宣言<select name="declare" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedDeclaration)}</select></label>
+        <label class="fixed-cpu" ${fixed ? '' : 'hidden'}>CPUの実行<select name="execute" ${fixed ? '' : 'disabled'}>${choiceOptions(fixedExecution)}</select></label>
         <label>乱数シード<input name="seed" type="number" step="1" min="0" max="4294967295" required value="${selectedSeed}"></label>
         <p class="form-error" id="form-error" role="alert"></p>
         <div class="actions"><button class="primary" type="submit">対戦開始</button>${back}</div>
       </form>
       <details open><summary>操作と勝敗</summary>
-        <p>宣言と実行でそれぞれ手を選び、独立した決定ボタンで確定します。宣言は双方同時に公開されます。</p>
+        <p>宣言は確定した時点で公開され、すぐに実行を選べます。実行内容は判定まで伏せられます。</p>
         <p>攻撃は アタック → フェイント → カウンター → アタック の順で勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
         <p>HPが0になるとKO、武器耐久（AHP）が0になると武器破壊で決着します。標準ルールで上限まで進んだ場合は、判定ポイントで勝敗が決まります。</p>
       </details>
       ${lastLog ? '<button type="button" data-action="export">直前の対戦ログを保存</button>' : ''}
       <p id="notice" class="notice"></p></section>`);
     $('#notice').textContent = notice;
+    $                   ('#cpu-choice').addEventListener('change', event => {
+      const fixedSelected = (event.currentTarget                     ).value === 'fixed';
+      cpuByMode[mode] = fixedSelected ? 'fixed' : 'random';
+      for (const field of app.querySelectorAll             ('.fixed-cpu')) {
+        field.hidden = !fixedSelected;
+        field.querySelector('select') .disabled = !fixedSelected;
+      }
+    });
     $('#match-settings').addEventListener('submit', event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget                   );
@@ -848,12 +890,13 @@ function setup() {
       }
       selectedRule = form.get('rule') === 'ko' ? 'ko' : 'standard';
       selectedSeed = seed;
-      if (mode === 'training') {
+      const fixedSelected = form.get('cpu') === 'fixed';
+      if (fixedSelected) {
         fixedDeclaration = form.get('declare')           ;
         fixedExecution = form.get('execute')           ;
       }
-      start({ rule: selectedRule, seed, cpu: mode === 'versus' ? { kind: 'random' }
-        : { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } });
+      start({ rule: selectedRule, seed, cpu: fixedSelected
+        ? { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } : { kind: 'random' } });
     });
   }
 
@@ -910,17 +953,16 @@ function setup() {
         $(`#${resource}-num-${side}`).textContent = fighter[resource].toFixed(1);
       }
       $(`#pts-${side}`).textContent = `${fighter.points} 点`;
-      $(`#declaration-${side}`).textContent = view.declarations
-        ? `${side === 0 ? 'あなた' : 'CPU'}の宣言　${names[view.declarations[side]]}`
-        : `${side === 0 ? 'あなた' : 'CPU'}の宣言　${view.picked[side] ? '確定済み' : '受付中'}`;
+      const declaration = view.declarations[side];
+      $(`#declaration-${side}`).textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration] : '受付中'}`;
     });
     const phaseLabels = { declaration: '宣言', execution: '実行', effect: '判定', result: '終了' };
     $('#phase').textContent = phaseLabels[view.phase];
     $('#lock').textContent = view.phase === 'effect' && view.result
       ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
-      : view.phase === 'execution' && view.picked.some(Boolean)
+      : view.picked.some(Boolean)
         ? view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定'
-        : view.picked[0] ? 'あなたは確定済み' : '手を選んで決定';
+        : '手を選んで決定';
     for (const button of app.querySelectorAll                   ('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
       button.disabled = view.phase === 'effect' || view.picked[0];
@@ -968,7 +1010,7 @@ function setup() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(lastLog, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `amatsu-ranman-${lastLog.options.seed}.json`;
+    link.download = `tenshin-ranman-${lastLog.options.seed}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

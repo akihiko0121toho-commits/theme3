@@ -10,8 +10,8 @@ export const parameters = {
     koMaxTurns: null as number | null, // 暫定。nullは無制限。数値の上限に達すると引き分け
     koWeaponBreakEndsMatch: true, // 暫定。KO系でAHP0を敗北にする
     pointsPerWin: 1, // 暫定。判定勝利で得る点数
-    declarationLimitMs: 2000, // 暫定。宣言受付のミリ秒。延ばすと選びやすい
-    firstInputLimitMs: 2000, // 暫定。最初の実行を待つ最長ミリ秒
+    declarationLimitMs: 5000, // 暫定。宣言受付のミリ秒。延ばすと選びやすい
+    firstInputLimitMs: 5000, // 暫定。最初の実行を待つ最長ミリ秒
     secondInputGraceMs: 1300, // 暫定。先手確定後の後手猶予ミリ秒
     effectDurationMs: 700, // 暫定。結果演出のミリ秒
     defaultDeclaration: 'GRD' as Command, // 暫定。宣言を未選択で時間切れにした時の手
@@ -47,8 +47,8 @@ export const parameters = {
   },
   // ===== ランダム／固定手CPU =====
   cpu: {
-    declarationDelayMs: [4000, 4000] as [number, number], // 暫定。宣言思考のミリ秒範囲。同値で固定
-    executionDelayMs: [4000, 4000] as [number, number], // 暫定。実行思考のミリ秒範囲。同値で固定
+    declarationDelayMs: [5000, 5000] as [number, number], // 暫定。宣言思考のミリ秒範囲。同値で固定
+    executionDelayMs: [5000, 5000] as [number, number], // 暫定。実行思考のミリ秒範囲。同値で固定
   },
   // ===== 入力 =====
   input: {

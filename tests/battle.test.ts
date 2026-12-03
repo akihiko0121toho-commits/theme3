@@ -7,7 +7,15 @@ import { parameters } from '../src/config/parameters.ts';
 import { validateParameters } from '../src/config/validate.ts';
 
 const opts = { rule: 'standard', cpu: { kind: 'fixed', declaration: 'ATT', execution: 'ATT' }, seed: 42 } as const;
-const cfg = () => structuredClone(parameters);
+const cfg = () => {
+  const p = structuredClone(parameters);
+  // 既存の境界テストでは、短い受付・思考時間をテスト条件として使う。
+  p.rules.declarationLimitMs = 2000;
+  p.rules.firstInputLimitMs = 2000;
+  p.cpu.declarationDelayMs = [800, 800];
+  p.cpu.executionDelayMs = [800, 800];
+  return p;
+};
 const move = (command: Command, at = 0): Submission => ({ command, at });
 const fighter = (hp = 100, ahp = 60, points = 0) => ({ hp, ahp, points });
 const resolve = (left: Command, right: Command, evade = true) =>
@@ -66,23 +74,42 @@ test('宣言一致と先手の加算、先手敗北時の軽減、同時確定�
   assert.equal(calculate(null, null).kind, 'idle');
 });
 
-test('宣言を同時公開し、未選択に戻す。実行内容は確定まで公開しない', () => {
+test('宣言は即時公開し、相手の宣言前に実行できる。実行内容は判定まで公開しない', () => {
   const battle = new Battle(cfg(), opts);
   battle.advance(100, { selection: 'CNT' });
+  assert.deepEqual(battle.view.declarations, [null, null]);
   battle.advance(120, { confirm: true });
-  assert.deepEqual(battle.view.picked, [true, false]);
-  assert.equal(battle.view.declarations, null);
-  battle.advance(800);
-  assert.deepEqual(battle.view.declarations, ['CNT', 'ATT']);
+  assert.deepEqual(battle.view.declarations, ['CNT', null]);
+  assert.equal(battle.view.phase, 'execution');
   assert.equal(battle.view.selection, null);
-  battle.advance(900, { confirm: true });
+  battle.advance(140, { confirm: true });
   assert.deepEqual(battle.view.picked, [false, false]);
-  battle.advance(920, { selection: 'CNT' });
-  battle.advance(940, { confirm: true });
+  battle.advance(160, { selection: 'GRD', confirm: true });
+  assert.deepEqual(battle.view.picked, [true, false]);
+  assert.deepEqual(battle.view.declarations, ['CNT', null]);
   assert.equal(battle.view.result, null);
   assert.equal(battle.exportLog().turns.length, 0);
+  battle.advance(800);
+  assert.deepEqual(battle.view.declarations, ['CNT', 'ATT']);
   battle.advance(1600);
-  assert.equal(battle.view.result?.verdict.winner, 0);
+  assert.equal(battle.view.result?.executions[0]?.at, 160);
+  assert.equal(battle.view.result?.verdict.kind, 'guard');
+});
+
+test('NPCの宣言と実行はプレイヤーの宣言を待たず、後手猶予は先手実行から始まる', () => {
+  const p = cfg();
+  p.rules.declarationLimitMs = 5000;
+  const battle = new Battle(p, opts);
+  battle.advance(800);
+  assert.deepEqual(battle.view.declarations, [null, 'ATT']);
+  battle.advance(1600);
+  assert.equal(battle.view.phase, 'declaration');
+  assert.deepEqual(battle.view.picked, [false, true]);
+  assert.equal(battle.view.result, null);
+  battle.advance(2300, { selection: 'GRD', confirm: true });
+  assert.equal(battle.view.remaining, 600);
+  battle.advance(2900, { selection: 'CNT', confirm: true });
+  assert.equal(battle.view.result?.verdict.kind, 'hit');
 });
 
 test('宣言期限で選択中の手を確定し、未選択は既定のガード', () => {
@@ -122,6 +149,39 @@ test('双方未確定ではCPUが待機上限で代替確定', () => {
   battle.advance(4100);
   assert.equal(battle.view.result?.verdict.kind, 'timeout');
   assert.equal(battle.view.fighters[0].hp, 100);
+});
+
+test('既定のNPCは各フェーズで5秒待ち、プレイヤーが先に確定しても時間切れにならない', () => {
+  for (const cpu of [opts.cpu, { kind: 'random' }] as const) {
+    const battle = new Battle(parameters, { ...opts, cpu });
+    battle.advance(100, { selection: 'CNT', confirm: true });
+    battle.advance(4999);
+    assert.deepEqual(battle.view.picked, [false, false]);
+    assert.deepEqual(battle.view.declarations, ['CNT', null]);
+    battle.advance(5000);
+    assert.equal(battle.view.phase, 'execution');
+    battle.advance(5100, { selection: 'CNT', confirm: true });
+    assert.equal(battle.view.inputWindow, 4900);
+    battle.advance(9999);
+    assert.deepEqual(battle.view.picked, [true, false]);
+    battle.advance(10000);
+    const turn = battle.exportLog().turns[0];
+    assert.equal(turn.declarations[1].at, 5000);
+    assert.equal(turn.executions[1]?.at, 10000);
+    assert.notEqual(turn.verdict.kind, 'timeout');
+  }
+});
+
+test('既定のNPCが実行を先に確定したとき、プレイヤーはそこから1.3秒入力できる', () => {
+  const battle = new Battle(parameters, opts);
+  battle.advance(5000);
+  battle.advance(9999);
+  assert.deepEqual(battle.view.picked, [false, false]);
+  battle.advance(10000);
+  assert.deepEqual(battle.view.picked, [false, true]);
+  assert.equal(battle.view.remaining, 1300);
+  battle.advance(11300, { selection: 'CNT', confirm: true });
+  assert.equal(battle.view.result?.verdict.kind, 'hit');
 });
 
 test('KO・武器破壊・両者同時敗北・ポイント比較・KO系の継続', () => {
@@ -167,7 +227,7 @@ test('設定のスナップショット、妥当性、時間とターン数の�
   assert.equal(battle.view.phase, 'declaration');
   battle.advance(100);
   assert.equal(battle.view.phase, 'execution');
-  battle.advance(900, { selection: 'CNT', confirm: true });
+  battle.advance(820, { selection: 'CNT', confirm: true });
   assert.ok(battle.view.result!.verdict.damage[0].amount >= 30);
   battle.advance(5000);
   assert.equal(battle.view.phase, 'result');
