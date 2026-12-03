@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Battle } from '../src/battle/controller.ts';
+import { applyVerdict, matchOutcome, resolveTurn } from '../src/battle/engine.ts';
+import { commands, type Command, type Pair, type Submission, type Verdict } from '../src/battle/types.ts';
+import { parameters } from '../src/config/parameters.ts';
+import { validateParameters } from '../src/config/validate.ts';
+
+const opts = { rule: 'standard', cpu: { kind: 'fixed', declaration: 'ATT', execution: 'ATT' }, seed: 42 } as const;
+const cfg = () => structuredClone(parameters);
+const move = (command: Command, at = 0): Submission => ({ command, at });
+const fighter = (hp = 100, ahp = 60, points = 0) => ({ hp, ahp, points });
+const resolve = (left: Command, right: Command, evade = true) =>
+  resolveTurn(['GRD', 'GRD'], [move(left), move(right)], cfg(), () => 0.99, { evade });
+
+const expected: [Verdict['kind'], Verdict['winner']][][] = [
+  [['clash', null], ['hit', 0], ['hit', 1], ['evade', 1], ['guard', 1]],
+  [['hit', 1], ['clash', null], ['hit', 0], ['evade', 1], ['guard', 1]],
+  [['hit', 0], ['hit', 1], ['clash', null], ['evade', 1], ['guard', 1]],
+  [['evade', 0], ['evade', 0], ['evade', 0], ['neutral', null], ['neutral', null]],
+  [['guard', 0], ['guard', 0], ['guard', 0], ['neutral', null], ['neutral', null]],
+];
+for (const [row, left] of commands.entries()) {
+  for (const [column, right] of commands.entries()) {
+    test(`基本手 ${left} / ${right}`, () => {
+      const verdict = resolve(left, right);
+      const [kind, winner] = expected[row][column];
+      assert.equal(verdict.kind, kind);
+      assert.equal(verdict.winner, winner);
+      assert.deepEqual(verdict.points, [winner === 0 ? 1 : 0, winner === 1 ? 1 : 0]);
+      const fighters = applyVerdict([fighter(), fighter()], verdict);
+      if (kind === 'clash') assert.deepEqual(fighters.map(f => f.ahp), [50, 50]);
+      if (kind === 'guard') {
+        assert.deepEqual(fighters.map(f => f.hp), [100, 100]);
+        assert.equal(fighters[winner!].ahp, 50);
+      }
+      if (kind === 'neutral' || kind === 'evade') assert.equal(verdict.damage.length, 0);
+      if (kind === 'hit') assert.equal(fighters[winner === 0 ? 1 : 0].hp, 80);
+    });
+  }
+}
+
+test('回避失敗はHPダメージ、会心はイベントごとに独立抽選', () => {
+  const miss = resolve('STP', 'ATT', false);
+  assert.equal(miss.kind, 'missed-step');
+  assert.equal(miss.damage[0].amount, 20);
+  const draws = [0, 0.9];
+  const clash = resolveTurn(['ATT', 'ATT'], [move('ATT'), move('ATT')], cfg(), () => draws.shift()!);
+  assert.deepEqual(clash.damage.map(hit => [hit.amount, hit.critical]), [[20, true], [10, false]]);
+});
+
+test('宣言一致と先手の加算、先手敗北時の軽減、同時確定、時間切れ', () => {
+  const p = cfg();
+  const declarations: Pair<Command> = ['ATT', 'FNT'];
+  const calculate = (left: Submission | null, right: Submission | null) =>
+    resolveTurn(declarations, [left, right], p, () => 0.99);
+  assert.equal(calculate(move('ATT'), move('FNT')).damage[0].amount, 24);
+  const boosted = calculate(move('ATT'), move('FNT', 650));
+  assert.equal(boosted.first, 0);
+  assert.ok(Math.abs(boosted.damage[0].amount - 28) < 1e-9);
+  const reduced = calculate(move('ATT', 650), move('FNT'));
+  assert.equal(reduced.first, 1);
+  assert.ok(Math.abs(reduced.damage[0].amount - 19.2) < 1e-9);
+  assert.equal(calculate(move('ATT'), move('FNT')).first, null);
+  assert.deepEqual(calculate(move('ATT'), null), { kind: 'timeout', winner: 0, first: 0, firstBonus: 0, points: [1, 0], damage: [] });
+  assert.equal(calculate(null, null).kind, 'idle');
+});
+
+test('宣言を同時公開し、未選択に戻す。実行内容は確定まで公開しない', () => {
+  const battle = new Battle(cfg(), opts);
+  battle.advance(100, { selection: 'CNT' });
+  battle.advance(120, { confirm: true });
+  assert.deepEqual(battle.view.picked, [true, false]);
+  assert.equal(battle.view.declarations, null);
+  battle.advance(800);
+  assert.deepEqual(battle.view.declarations, ['CNT', 'ATT']);
+  assert.equal(battle.view.selection, null);
+  battle.advance(900, { confirm: true });
+  assert.deepEqual(battle.view.picked, [false, false]);
+  battle.advance(920, { selection: 'CNT' });
+  battle.advance(940, { confirm: true });
+  assert.equal(battle.view.result, null);
+  assert.equal(battle.exportLog().turns.length, 0);
+  battle.advance(1600);
+  assert.equal(battle.view.result?.verdict.winner, 0);
+});
+
+test('宣言期限で選択中の手を確定し、未選択は既定のガード', () => {
+  const picked = new Battle(cfg(), opts);
+  picked.advance(2000, { selection: 'FNT' });
+  assert.deepEqual(picked.view.declarations, ['FNT', 'ATT']);
+  const absent = new Battle(cfg(), opts);
+  absent.advance(2000);
+  assert.deepEqual(absent.view.declarations, ['GRD', 'ATT']);
+});
+
+test('後手猶予の境界入力は有効で、1ms遅いとポイントのみ', () => {
+  for (const late of [0, 1]) {
+    const battle = new Battle(cfg(), opts);
+    battle.advance(800, { selection: 'GRD', confirm: true });
+    battle.advance(1600);
+    battle.advance(2900 + late, { selection: 'CNT', confirm: true });
+    assert.equal(battle.view.result?.verdict.kind, late ? 'timeout' : 'hit');
+    assert.equal(battle.view.fighters[1].hp, late ? 100 : 88);
+  }
+});
+
+test('同時刻に実行したプレイヤーとCPUに先手補正なし', () => {
+  const battle = new Battle(cfg(), opts);
+  battle.advance(800, { selection: 'GRD', confirm: true });
+  battle.advance(1600, { selection: 'CNT', confirm: true });
+  assert.equal(battle.view.result?.verdict.first, null);
+});
+
+test('双方未確定ではCPUが待機上限で代替確定', () => {
+  const p = cfg();
+  p.cpu.executionDelayMs = [7000, 7000];
+  const battle = new Battle(p, opts);
+  battle.advance(800, { selection: 'GRD', confirm: true });
+  battle.advance(2800);
+  assert.deepEqual(battle.view.picked, [false, true]);
+  battle.advance(4100);
+  assert.equal(battle.view.result?.verdict.kind, 'timeout');
+  assert.equal(battle.view.fighters[0].hp, 100);
+});
+
+test('KO・武器破壊・両者同時敗北・ポイント比較・KO系の継続', () => {
+  const p = cfg();
+  assert.deepEqual(matchOutcome([fighter(0), fighter()], 4, p, 'standard'), { winner: 1, reasons: ['KO'] });
+  assert.deepEqual(matchOutcome([fighter(), fighter(100, 0)], 7, p, 'standard'), { winner: 0, reasons: ['武器破壊'] });
+  assert.deepEqual(matchOutcome([fighter(0, 0), fighter(100, 0)], 8, p, 'standard'), { winner: null, reasons: ['KO', '武器破壊'] });
+  assert.equal(matchOutcome([fighter(100, 60, 9), fighter()], 9, p, 'standard'), null);
+  assert.equal(matchOutcome([fighter(100, 60, 9), fighter()], 10, p, 'standard')?.winner, 0);
+  assert.equal(matchOutcome([fighter(), fighter()], 10, p, 'standard')?.winner, null);
+  assert.equal(matchOutcome([fighter(100, 60, 9), fighter()], 11, p, 'ko'), null);
+  p.rules.koWeaponBreakEndsMatch = false;
+  assert.equal(matchOutcome([fighter(100, 0), fighter()], 11, p, 'ko'), null);
+});
+
+test('同じ時刻とシードで同じログ、フレームの粒度で期限処理が変わらない', () => {
+  const p = cfg();
+  const options = { ...opts, cpu: { kind: 'random' } } as const;
+  const fast = new Battle(p, options);
+  const slow = new Battle(p, options);
+  for (let at = 0; at <= 50000; at += 50) fast.advance(at);
+  slow.advance(50000);
+  assert.deepEqual(fast.exportLog(), slow.exportLog());
+  assert.equal(fast.view.phase, 'result');
+  assert.equal(fast.view.turn, 10);
+  assert.equal(new Battle(p, options).exportLog().turns.length, 0);
+});
+
+test('設定のスナップショット、妥当性、時間とターン数の反映', () => {
+  const p = cfg();
+  p.character.maxHP = 80;
+  p.weapon.maxAHP = 50;
+  p.character.multipliers.CNT = 1.5;
+  p.rules.standardMaxTurns = 1;
+  p.rules.declarationLimitMs = 100;
+  p.cpu.declarationDelayMs = [20, 20];
+  const battle = new Battle(p, opts);
+  p.character.maxHP = 1;
+  assert.equal(battle.view.fighters[0].hp, 80);
+  assert.equal(battle.view.fighters[1].ahp, 50);
+  assert.equal(battle.view.maxTurn, 1);
+  battle.advance(99);
+  assert.equal(battle.view.phase, 'declaration');
+  battle.advance(100);
+  assert.equal(battle.view.phase, 'execution');
+  battle.advance(900, { selection: 'CNT', confirm: true });
+  assert.ok(battle.view.result!.verdict.damage[0].amount >= 30);
+  battle.advance(5000);
+  assert.equal(battle.view.phase, 'result');
+  p.rules.secondInputGraceMs = 0;
+  p.defense.stepMaxChance = -1;
+  p.input.keyboard.FNT = p.input.keyboard.ATT;
+  assert.ok(validateParameters(p).length >= 3);
+  assert.throws(() => new Battle(p, opts), /後手猶予/);
+});

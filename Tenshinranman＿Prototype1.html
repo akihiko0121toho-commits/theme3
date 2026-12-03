@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0d1619" />
+    <title>天津爛漫｜戦闘試遊版</title>
+  <style>
+
+
+:root{color-scheme:dark;font-family:system-ui,"Yu Gothic UI",Meiryo,sans-serif;color:#f2eee2;background:#10191c;--surface:#182428;--line:#435253;--muted:#bec9c5;--accent:#f0ce92;--ink:#172020;--left:#8bd4c1;--right:#efaa92}
+*{box-sizing:border-box}
+body{margin:0;min-width:280px;background:radial-gradient(ellipse at 40% 0%,#202e2e 0%,#10191c 65%);min-height:100svh}
+button,input,select{font:inherit}
+button{background:#243438;color:inherit;border:1px solid var(--line);border-radius:7px;padding:9px 14px;min-height:42px;cursor:pointer;touch-action:manipulation}
+button:not(:disabled):hover{border-color:var(--accent);background:#304347}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:disabled{cursor:default;color:#a8b4af;opacity:.72}
+button.primary{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:800}
+button.primary:not(:disabled):hover{background:#f7dcad}
+p{line-height:1.65}
+h1,h2,p{margin-top:0}
+h1,h2,.brand,.turn strong{font-family:"Yu Mincho","Hiragino Mincho ProN",Georgia,serif}
+h1{font-size:clamp(2rem,6vw,3.3rem);margin-bottom:20px;letter-spacing:.06em}
+#app{width:min(100% - 36px,1100px);margin:auto;padding-bottom:18px}
+.masthead{height:62px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #354545;color:var(--muted);font-size:.8rem}
+.brand{border:0;background:none;font-size:1.2rem;color:var(--accent);padding-inline:0;font-weight:800;letter-spacing:.12em}
+.pad-status{margin-left:auto;text-align:right}
+.hero{position:relative;margin-top:22px;isolation:isolate;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hero .arena{position:absolute;inset:0;height:100%;border-radius:0;--figure-size:.95}
+.hero .arena:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0e191cf2 0%,#0e191ca0 36%,transparent 85%);z-index:5;pointer-events:none}
+.hero .duelist-left{left:62%;bottom:24%}.hero .duelist-right{right:11%;bottom:24%}
+.hero .torii{left:71%}
+.hero .moon{left:75%}
+.hero-content{min-height:clamp(385px,66vh,610px);padding:clamp(30px,7vw,86px);display:flex;flex-flow:column;align-items:flex-start;justify-content:center;position:relative;z-index:6}
+.hero h1{font-size:clamp(3.45rem,12vw,8rem);line-height:1.12;margin-bottom:14px;color:#f6e8c9;letter-spacing:.09em;text-shadow:0 5px 22px #111}
+.hero p{color:#e1e7df;font-size:clamp(.92rem,2.4vw,1.18rem);margin-bottom:28px}
+.hero button{padding-inline:20px}.hero button span{margin-left:18px}
+.menu{max-width:760px;margin:clamp(24px,7vw,65px) auto 0;padding:clamp(16px,4vw,40px);background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.mode-grid{display:grid;gap:12px}
+.mode-card{display:flex;flex-flow:column;align-items:flex-start;gap:4px;padding:16px;text-align:left}
+.mode-card strong{font-size:1.15rem}
+.mode-card span,details,.notice{color:var(--muted);font-size:.92rem}
+.text-button{background:none;border-color:transparent;padding-left:0;color:var(--muted);margin-bottom:8px}
+.settings{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{display:grid;gap:6px;color:#d6e0da;font-size:.92rem}
+select,input{width:100%;min-width:0;min-height:44px;color:inherit;background:#101b1e;border:1px solid var(--line);border-radius:6px;padding:8px}
+.form-error,.actions{grid-column:1/-1}
+.form-error,.notice{margin:0}
+.form-error:empty,.notice:empty{display:none}
+.form-error{color:#ffd0bb}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:3px}
+details{border-top:1px solid var(--line);margin-top:22px;padding-top:13px}
+details p{margin:8px 0}
+summary{cursor:pointer;font-weight:bold;color:#e6e9df}
+.match{margin-top:13px}.match-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,.37fr) minmax(0,1fr);gap:12px}
+.fighter-card{border:1px solid var(--line);background:#18262b;border-radius:8px;padding:9px 12px;--team:var(--left)}
+.fighter-1{--team:var(--right)}
+.fighter-name{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;color:var(--team)}
+.fighter-name>span{font-size:.82rem;font-variant-numeric:tabular-nums}
+.meter-line{display:grid;grid-template-columns:28px minmax(0,1fr) 4.4ch;align-items:center;gap:6px;line-height:1.5;font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
+meter{width:100%;height:11px}
+meter::-webkit-meter-bar{border:0;border-radius:2px;background:#0e1819}
+meter::-webkit-meter-optimum-value{border-radius:2px;background:var(--team)}
+.meter-line:nth-child(3) meter::-webkit-meter-optimum-value{background:#dfc284}
+meter::-moz-meter-bar{background:var(--team)}
+.meter-line:nth-child(3) meter::-moz-meter-bar{background:#dfc284}
+.turn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;color:var(--muted);font-size:.74rem}
+.turn strong{font-size:clamp(1rem,4vw,1.65rem);color:var(--accent)}
+.turn button{min-height:30px;font-size:.68rem;padding:2px 5px}
+.declarations{display:flex;justify-content:space-between;gap:8px;padding:7px 3px;font-size:clamp(.72rem,2.8vw,.92rem)}
+.declarations span:first-child{color:var(--left)}.declarations span:last-child{color:var(--right);text-align:right}
+.arena{height:clamp(230px,41vh,405px);border-radius:9px;overflow:hidden;position:relative;isolation:isolate;background:radial-gradient(ellipse at 58% 30%,#59615b 0%,#283b43 46%,#14272e 78%);--figure-size:.8}
+.moon{position:absolute;width:clamp(60px,15vw,180px);aspect-ratio:1;left:48%;top:11%;transform:translateX(-50%);border-radius:100%;background:radial-gradient(circle at 40% 38%,#ffefcd,#ead4a5 66%,#c99f75 100%);box-shadow:0 0 62px #efbc7666}
+.ridge{position:absolute;inset:20% 0 16%;background:#3b4c4d;clip-path:polygon(0 37%,8% 47%,21% 19%,29% 26%,39% 51%,53% 42%,62% 55%,73% 19%,85% 8%,100% 32%,100% 100%,0 100%)}
+.ridge-near{inset:35% 0 0;background:#26393b;transform:scaleX(-1)}
+.torii{position:absolute;left:50%;bottom:25%;width:clamp(100px,28%,270px);height:49%;transform:translateX(-50%);opacity:.78;color:#362b2b}
+.torii i{position:absolute;top:15%;bottom:0;width:6%;background:linear-gradient(90deg,#392e2d,#64423a)}
+.torii i:first-child{left:18%;transform:skewX(3deg)}.torii i:nth-child(2){right:18%;transform:skewX(-3deg)}
+.torii:before,.torii:after,.torii b{content:"";position:absolute;display:block;background:currentColor;width:100%;height:12%;left:0}
+.torii:before{top:2%;clip-path:polygon(0 0,17% 29%,83% 29%,100% 0,96% 82%,50% 100%,4% 82%)}
+.torii:after{top:16%;height:7%;width:88%;left:6%;background:#63443b}
+.torii b{top:33%;height:8%;width:84%;left:8%}
+.arena-floor{position:absolute;inset:74% 0 0;background:repeating-linear-gradient(176deg,transparent 0 18px,#d0af791a 19px 20px),linear-gradient(#263c3c,#111d24);box-shadow:0 -7px 35px #e6b48f1a}
+.duelist{position:absolute;bottom:17%;width:112px;height:151px;z-index:2;--cloth:#2f716f;--trim:#a7dec8;--mirror:1}
+.duelist-left{left:22%}.duelist-right{right:22%;--cloth:#8c4c45;--trim:#efb292;--mirror:-1}
+.figure{position:absolute;inset:0;transform:scaleX(var(--mirror)) scale(var(--figure-size));transform-origin:center bottom;filter:drop-shadow(0 4px 4px #0e191b80)}
+.figure i{position:absolute;display:block}
+.figure .shadow{width:108px;height:13px;bottom:1px;left:0;background:#080e14a0;border-radius:50%}
+.figure .head{width:27px;height:30px;top:14px;left:45px;background:#dfb68e;clip-path:polygon(8% 0,74% 0,100% 62%,82% 92%,32% 100%,0 70%)}
+.figure .hair{width:44px;height:42px;top:5px;left:32px;background:#18232c;clip-path:polygon(22% 16%,51% 0,95% 15%,100% 47%,65% 31%,51% 68%,32% 82%,0 100%,18% 56%);z-index:1}
+.figure .trail{width:42px;height:31px;top:30px;left:12px;background:var(--trim);clip-path:polygon(100% 0,63% 40%,0 37%,13% 73%,61% 82%);opacity:.8}
+.figure .body{width:66px;height:64px;top:41px;left:20px;background:linear-gradient(100deg,#1b282c 8%,var(--cloth) 38%,var(--cloth) 61%,#1a282f 100%);clip-path:polygon(31% 0,66% 1%,93% 24%,74% 51%,88% 95%,7% 100%,24% 70%,9% 42%)}
+.figure .collar{width:24px;height:34px;top:42px;left:43px;z-index:1;background:var(--trim);clip-path:polygon(4% 0,43% 22%,71% 0,92% 16%,50% 100%,37% 75%,41% 53%)}
+.figure .sash{width:45px;height:8px;top:84px;left:34px;z-index:1;transform:rotate(-8deg);background:#c8a274}
+.figure .leg{height:57px;width:32px;top:90px;background:#17262c;clip-path:polygon(0 0,100% 4%,79% 77%,100% 91%,94% 100%,34% 100%,23% 81%)}
+.figure .leg.front{left:58px;transform:rotate(-27deg)}.figure .leg.back{left:16px;transform:rotate(27deg);background:#253131}
+.figure .arm{height:18px;width:53px;top:60px;left:56px;z-index:2;transform:rotate(13deg);background:linear-gradient(90deg,var(--cloth) 0 77%,#dfb68e 78%);clip-path:polygon(0 0,75% 18%,100% 28%,100% 70%,69% 80%,20% 100%)}
+.figure .sword{width:8px;height:90px;top:8px;left:111px;z-index:3;transform:rotate(46deg);background:linear-gradient(#e2edf4 0 70%,#bd976a 70% 79%,#253441 79%);clip-path:polygon(50% 0,100% 14%,100% 100%,0 100%,0 15%)}
+.arena-caption{position:absolute;z-index:4;inset:auto 0 0;padding:7px 5px 10px;text-align:center;background:linear-gradient(transparent,#101a20b0);pointer-events:none}
+.arena-caption p{margin:0;color:#fff1c8;font-weight:800;font-size:1.1rem;line-height:1.15;text-shadow:0 2px 7px #171e21}.arena-caption small{color:#faebe0;font-size:.8rem}
+.arena-caption:not(:has(p:not(:empty))){display:none}
+.impact{position:absolute;z-index:3;left:50%;top:53%;width:26%;height:17%;opacity:0;pointer-events:none;background:linear-gradient(165deg,transparent,#fff6cb,#d59159,transparent);clip-path:polygon(1% 94%,89% 2%,70% 47%,98% 48%,99% 65%)}
+.arena:is([data-effect="hit"],[data-effect="clash"],[data-effect="guard"],[data-effect="missed-step"]) .impact{animation:spark .34s ease-out}
+.arena[data-critical="true"] .impact{background:linear-gradient(165deg,transparent,#fff,#ffcc66,#ff8052)}
+.arena:is([data-effect="hit"],[data-effect="clash"],[data-effect="missed-step"])[data-winner="0"] .duelist-left,.arena[data-effect="clash"] .duelist-left{animation:lunge-left .38s ease-out}
+.arena:is([data-effect="hit"],[data-effect="missed-step"])[data-winner="1"] .duelist-right,.arena[data-effect="clash"] .duelist-right{animation:lunge-right .38s ease-out}
+.arena[data-effect="guard"][data-winner="0"] .duelist-right{animation:lunge-right .38s ease-out}
+.arena[data-effect="guard"][data-winner="1"] .duelist-left{animation:lunge-left .38s ease-out}
+.arena[data-effect="evade"][data-winner="0"] .duelist-left{animation:lunge-right .38s ease-out}
+.arena[data-effect="evade"][data-winner="1"] .duelist-right{animation:lunge-left .38s ease-out}
+@keyframes spark{0%{opacity:0;transform:translateX(-50%) scale(.45)}25%{opacity:1}100%{opacity:0;transform:translateX(-50%) scale(1.2)}}
+@keyframes lunge-left{30%{transform:translateX(38px) skewX(-9deg)}}
+@keyframes lunge-right{30%{transform:translateX(-38px) skewX(9deg)}}
+.command-panel{margin-top:9px;padding:9px 11px;border-radius:8px;background:var(--surface);border:1px solid var(--line)}
+.phase-info{display:flex;align-items:center;gap:10px;min-height:24px;font-size:.83rem;color:var(--muted)}
+#phase{color:var(--accent);font-size:1.08rem;white-space:nowrap}
+#remaining{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+progress{display:block;width:100%;height:5px;margin:4px 0 8px;border:0;appearance:none;background:#0d191c;accent-color:var(--accent)}
+progress::-webkit-progress-bar{background:#0d191c}
+progress::-webkit-progress-value{background:var(--accent)}
+.command-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,.85fr);gap:7px}
+.command-row button{display:grid;justify-items:start;gap:3px;position:relative;padding:7px 9px;font-size:clamp(.73rem,2.65vw,1rem);--command-color:var(--right);border-top:2px solid var(--command-color);text-align:left}
+.command-row button:is([data-command="STP"],[data-command="GRD"]){--command-color:var(--left)}
+.command-row .confirm{--command-color:var(--accent)}
+.command-row button[aria-pressed="true"]{background:#475455;color:#fff3d4;border-color:#f2d29d}
+.command-row button:disabled[aria-pressed="true"]{background:#303e44}
+.command-type{position:absolute;bottom:7px;right:8px;color:var(--muted);font-size:.64rem}
+kbd{font-family:inherit;font-weight:600;font-size:.72em;border:1px solid currentColor;border-radius:3px;padding:0 3px}
+.command-row small{font-size:.71em;opacity:.8}
+#history{margin:5px 0 0;color:var(--muted);font-size:.73rem;min-height:1.2em}
+dialog{border:1px solid var(--line);border-radius:11px;background:#1d2c30;color:inherit;padding:24px;max-width:calc(100% - 36px)}
+dialog::backdrop{background:#10181bba}
+.result-reason{color:var(--accent);margin-bottom:8px}
+.result-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;margin-bottom:20px}
+.result-stats div{display:grid;gap:6px;color:var(--muted);font-size:.88rem}
+.result-stats strong{color:#efeade;font-size:1.28rem}
+@media (max-width:620px){
+  #app{width:calc(100% - 18px)}
+  .masthead{height:47px;gap:8px}
+  .hero .duelist-left{left:35%}.hero .duelist-right{right:8%}
+  .hero .duelist{bottom:14%}
+  .hero-content{min-height:470px;justify-content:flex-start;padding-top:64px}
+  .match{margin-top:8px}.match-head{grid-template-columns:minmax(0,1fr) 91px minmax(0,1fr);gap:5px}
+  .fighter-card{padding:5px}.meter-line{gap:3px;grid-template-columns:23px minmax(0,1fr) 3.9ch}
+  .arena{height:clamp(200px,35vh,330px);--figure-size:.67}
+  .duelist-left{left:12%}.duelist-right{right:12%}
+  .command-panel{padding:6px}
+  .command-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .command-row button{padding:5px 7px;min-height:44px}
+}
+@media (max-height:520px) and (orientation:landscape){
+  .masthead{height:38px}
+  .match{margin-top:3px}
+  .fighter-card{padding-block:3px}
+  .arena{height:clamp(107px,35vh,180px);--figure-size:.54}
+  .duelist{bottom:15%}
+  .command-row{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,.85fr)}
+  .command-panel{margin-top:5px;padding:4px 7px}
+  .hero-content{min-height:280px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+
+</style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script>
+(() => {
+"use strict";
+const modules = {"battle/controller.ts": (load) => {
+const { validateParameters, validSeed } = load("config/validate.ts");
+                                                          
+const { planCpu,          } = load("cpu/basic.ts");
+const { applyVerdict, matchOutcome, resolveTurn, turnLimit } = load("battle/engine.ts");
+const { seededRandom } = load("battle/random.ts");
+                                                                                                          
+
+                                                                               
+                          
+               
+                                 
+                                      
+                   
+                          
+                                                                         
+ 
+
+class Battle {
+                   config            ;
+                   options              ;
+                   random              ;
+                   initialCpu     ;
+          turn = 1;
+          now = 0;
+          started = 0;
+          executionStarted = 0;
+          deadline = 0;
+          phase        = 'declaration';
+          selection                 = null;
+          choices                          = [null, null];
+          shown                          = null;
+          cpuPlan            ;
+          fighters               ;
+          outcome                 = null;
+                   turns            = [];
+
+  constructor(config            , options              ) {
+    const errors = validateParameters(config);
+    if (!validSeed(options.seed)) errors.push('乱数シードは0〜4294967295の整数にしてください。');
+    if (errors.length) throw new Error(errors.join('\n'));
+    this.config = structuredClone(config);
+    this.options = structuredClone(options);
+    this.initialCpu = this.options.cpu;
+    this.random = seededRandom(options.seed);
+    const initial = { hp: config.character.maxHP, ahp: config.weapon.maxAHP, points: 0 };
+    this.fighters = [{ ...initial }, { ...initial }];
+    this.deadline = this.config.rules.declarationLimitMs;
+    this.cpuPlan = planCpu(this.initialCpu, 'declaration', 0, this.config, this.random);
+  }
+
+  get view() {
+    const last = this.turns.at(-1);
+    return {
+      phase: this.phase, turn: this.turn, maxTurn: turnLimit(this.config, this.options.rule),
+      time: this.now, remaining: Math.max(0, this.deadline - this.now),
+      inputWindow: this.phase === 'execution' && (this.choices[0] || this.choices[1])
+        ? this.config.rules.secondInputGraceMs : this.deadline - this.started,
+      selection: this.selection, maxHP: this.config.character.maxHP, maxAHP: this.config.weapon.maxAHP,
+      picked: this.choices.map(Boolean), declarations: this.shown?.map(move => move.command) ?? null,
+      fighters: this.fighters.map(fighter => ({ ...fighter })),
+      outcome: this.outcome, result: this.phase === 'effect' || this.phase === 'result' ? last : null,
+      cpuHistory: this.config.rules.historyDisplayCount > 0
+        ? this.turns.flatMap(turn => turn.executions[1] ? [turn.executions[1].command] : []).slice(-this.config.rules.historyDisplayCount) : [],
+    };
+  }
+
+  exportLog(interrupted = false) {
+    return structuredClone({
+      stage: 1, options: this.options, parameters: this.config, activeTimeMs: this.now,
+      interrupted, outcome: this.outcome, turns: this.turns,
+    });
+  }
+
+  advance(at        , input                                             = {}) {
+    if (!Number.isFinite(at) || at < this.now) throw new Error('戦闘時刻は単調増加にしてください。');
+    this.drain(at, false);
+    if (this.phase !== 'result') this.now = at;
+    if ((this.phase === 'declaration' || this.phase === 'execution') && !this.choices[0]) {
+      if (input.selection) this.selection = input.selection;
+      if (input.confirm && this.selection) this.submit(0, { command: this.selection, at });
+    }
+    this.drain(at, true);
+  }
+
+          drain(target        , inclusive         ) {
+    while (this.phase !== 'result') {
+      const cpuAt = (this.phase === 'declaration' || this.phase === 'execution') && !this.choices[1]
+        ? Math.max(this.now, this.cpuPlan.at) : Infinity;
+      const next = Math.min(cpuAt, this.deadline);
+      if (inclusive ? next > target : next >= target) return;
+      this.now = next;
+      // 期限と同時刻のCPU入力も期限処理より先に評価する。
+      if (cpuAt <= this.deadline) this.submit(1, { ...this.cpuPlan, at: next });
+      else this.closePhase(next);
+    }
+  }
+
+          submit(side      , submission            ) {
+    const otherChoice = this.choices[side === 0 ? 1 : 0];
+    this.choices[side] = submission;
+    if (otherChoice) this.closePhase(submission.at);
+    else if (this.phase === 'execution') this.deadline = submission.at + this.config.rules.secondInputGraceMs;
+  }
+
+          closePhase(at        ) {
+    if (this.phase === 'declaration') {
+      this.shown = [
+        this.choices[0] ?? { command: this.selection ?? this.config.rules.defaultDeclaration, at },
+        this.choices[1] ?? { command: this.cpuPlan.command, at },
+      ];
+      this.phase = 'execution';
+      this.executionStarted = at;
+      this.resetInput(at, this.config.rules.firstInputLimitMs);
+    } else if (this.phase === 'execution') {
+      if (!this.choices[0] && !this.choices[1]) {
+        this.submit(1, { command: this.cpuPlan.command, at });
+        return;
+      }
+      if (!this.shown) throw new Error('公開宣言がありません。');
+      const verdict = resolveTurn([this.shown[0].command, this.shown[1].command], this.choices, this.config, this.random);
+      this.fighters = applyVerdict(this.fighters, verdict);
+      this.turns.push({
+        turn: this.turn, declarations: this.shown, executions: this.choices, verdict, fighters: this.fighters,
+        durationMs: { declaration: this.executionStarted - this.startedBeforeExecution, execution: at - this.executionStarted, effect: this.config.rules.effectDurationMs },
+      });
+      this.phase = 'effect';
+      this.started = at;
+      this.deadline = at + this.config.rules.effectDurationMs;
+    } else if (this.phase === 'effect') {
+      this.outcome = matchOutcome(this.fighters, this.turn, this.config, this.options.rule);
+      if (this.outcome) {
+        this.phase = 'result';
+      } else {
+        this.turn += 1;
+        this.shown = null;
+        this.phase = 'declaration';
+        this.resetInput(at, this.config.rules.declarationLimitMs);
+      }
+    }
+  }
+
+          startedBeforeExecution = 0;
+
+          resetInput(at        , duration        ) {
+    if (this.phase !== 'declaration' && this.phase !== 'execution') return;
+    if (this.phase === 'declaration') this.startedBeforeExecution = at;
+    this.started = at;
+    this.deadline = at + duration;
+    this.selection = null;
+    this.choices = [null, null];
+    this.cpuPlan = planCpu(this.initialCpu, this.phase, at, this.config, this.random);
+  }
+}
+
+                                        
+
+return {Battle};
+},
+"battle/engine.ts": (load) => {
+                                                          
+const { clamp, isAttack, other,                                                                                                                                    } = load("battle/types.ts");
+
+const beats                         = { ATT: 'FNT', FNT: 'CNT', CNT: 'ATT' };
+                                                                    
+
+function resolveTurn(
+  declarations               , executions                         , p            ,
+  random              , overrides                = {},
+)          {
+  const [left, right] = executions;
+  const verdict          = { kind: 'neutral', winner: null, first: null, firstBonus: 0, points: [0, 0], damage: [] };
+  const award = (side      ) => {
+    verdict.winner = side;
+    verdict.points[side] = p.rules.pointsPerWin;
+  };
+  if (!left || !right) {
+    if (!left && !right) verdict.kind = 'idle';
+    else {
+      verdict.kind = 'timeout';
+      verdict.first = left ? 0 : 1;
+      award(verdict.first);
+    }
+    return verdict;
+  }
+
+  if (left.at !== right.at) {
+    verdict.first = left.at < right.at ? 0 : 1;
+    verdict.firstBonus = p.damage.maxFirstBonus * clamp(Math.abs(left.at - right.at) / p.rules.secondInputGraceMs, 0, 1);
+  }
+
+  const damage = (source      , resource                    ) => {
+    const target = other(source);
+    const command = executions[source]?.command;
+    if (!command || !isAttack(command)) return;
+    const critical = overrides.critical ?? (random() < p.character.criticalRate);
+    const hp = resource === 'hp';
+    const clash = verdict.kind === 'clash';
+    const declarationEnabled = hp || (clash ? p.damage.declarationBonusOnClash : p.damage.declarationBonusOnGuard);
+    const firstEnabled = hp || (clash ? p.damage.firstBonusOnClash : p.damage.firstBonusOnGuard);
+    const declarationBonus = declarationEnabled && declarations[source] === command ? p.damage.declarationBonus : 0;
+    const boost = firstEnabled && verdict.first === source && (verdict.winner === source || clash) ? verdict.firstBonus : 0;
+    const reduction = firstEnabled && verdict.first === target && verdict.winner === source ? 1 - verdict.firstBonus : 1;
+    // AHPの対象は相打ちかガード。ガード時の暫定オプションは先手の防御でAHP損失を軽減する。
+    const guardReduction = !hp && !clash && firstEnabled && verdict.first === target ? 1 - verdict.firstBonus : 1;
+    const multiplier = hp ? p.character.multipliers[command] : p.damage.weaponDamageMultiplier;
+    const criticalMultiplier = critical ? (hp ? p.damage.hpCriticalMultiplier : p.damage.ahpCriticalMultiplier) : 1;
+    verdict.damage.push({ target, resource, critical, amount: p.weapon.baseAttack * multiplier * (1 + declarationBonus + boost) * criticalMultiplier * reduction * guardReduction });
+  };
+
+  if (isAttack(left.command) && isAttack(right.command)) {
+    if (left.command === right.command) {
+      verdict.kind = 'clash';
+      damage(0, 'ahp');
+      damage(1, 'ahp');
+    } else {
+      verdict.kind = 'hit';
+      const winner = beats[left.command] === right.command ? 0 : 1;
+      award(winner);
+      damage(winner, 'hp');
+    }
+  } else if (isAttack(left.command) || isAttack(right.command)) {
+    const attacker = isAttack(left.command) ? 0 : 1;
+    const defender = other(attacker);
+    if (executions[defender]?.command === 'GRD') {
+      verdict.kind = 'guard';
+      award(defender);
+      damage(attacker, 'ahp');
+    } else {
+      const chance = clamp(p.defense.stepBaseChance, p.defense.stepMinChance, p.defense.stepMaxChance);
+      const evade = overrides.evade ?? (random() < chance);
+      verdict.kind = evade ? 'evade' : 'missed-step';
+      award(evade ? defender : attacker);
+      if (!evade) damage(attacker, 'hp');
+    }
+  }
+  return verdict;
+}
+
+function applyVerdict(fighters               , verdict         )                {
+  const next                = [{ ...fighters[0] }, { ...fighters[1] }];
+  next[0].points += verdict.points[0];
+  next[1].points += verdict.points[1];
+  for (const hit of verdict.damage) next[hit.target][hit.resource] = Math.max(0, next[hit.target][hit.resource] - hit.amount);
+  return next;
+}
+
+function turnLimit(p            , rule      ) {
+  return rule === 'standard' ? p.rules.standardMaxTurns : p.rules.koMaxTurns;
+}
+
+function matchOutcome(fighters               , turn        , p            , rule      )                 {
+  const checks = (fighter         )                     => {
+    const reasons                     = [];
+    if (fighter.hp <= 0) reasons.push('KO');
+    if (fighter.ahp <= 0 && (rule === 'standard' || p.rules.koWeaponBreakEndsMatch)) reasons.push('武器破壊');
+    return reasons;
+  };
+  const left = checks(fighters[0]);
+  const right = checks(fighters[1]);
+  if (left.length || right.length) {
+    const reasons = [...new Set([...left, ...right])];
+    if (reasons.includes('KO')) reasons.sort((a, b) => Number(b === 'KO') - Number(a === 'KO'));
+    return { winner: left.length > 0 && right.length > 0 ? null : left.length ? 1 : 0, reasons };
+  }
+  const limit = turnLimit(p, rule);
+  if (limit === null || turn < limit) return null;
+  if (rule === 'ko') return { winner: null, reasons: ['ターン上限'] };
+  const difference = fighters[0].points - fighters[1].points;
+  return { winner: difference === 0 ? null : difference > 0 ? 0 : 1, reasons: ['判定'] };
+}
+
+return {resolveTurn, applyVerdict, turnLimit, matchOutcome};
+},
+"battle/random.ts": (load) => {
+function seededRandom(seed        )               {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+return {seededRandom};
+},
+"battle/types.ts": (load) => {
+const attacks = ['ATT', 'FNT', 'CNT']         ;
+const commands = [...attacks, 'STP', 'GRD']         ;
+                                              
+                                            
+                         
+                             
+                          
+                                     
+                                                                      
+                                                                    
+                                                            
+                                                                                                   
+                          
+                                                                                             
+                      
+                     
+                     
+                       
+                   
+ 
+                          
+                      
+                                              
+ 
+const other = (side      )       => side === 0 ? 1 : 0;
+const isAttack = (command         )                    => command !== 'STP' && command !== 'GRD';
+const clamp = (value        , min        , max        ) => Math.min(max, Math.max(min, value));
+
+return {attacks, commands, other, isAttack, clamp};
+},
+"config/parameters.ts": (load) => {
+                                                          
+
+                                                   
+
+const parameters = {
+  // ===== 試合ルール・時間 =====
+  rules: {
+    targetBattleSeconds: 30, // 目標秒数。評価用の表示・記録に使う
+    standardMaxTurns: 10, // 確定。標準のターン上限
+    koMaxTurns: null                 , // 暫定。nullは無制限。数値の上限に達すると引き分け
+    koWeaponBreakEndsMatch: true, // 暫定。KO系でAHP0を敗北にする
+    pointsPerWin: 1, // 暫定。判定勝利で得る点数
+    declarationLimitMs: 2000, // 暫定。宣言受付のミリ秒。延ばすと選びやすい
+    firstInputLimitMs: 2000, // 暫定。最初の実行を待つ最長ミリ秒
+    secondInputGraceMs: 1300, // 暫定。先手確定後の後手猶予ミリ秒
+    effectDurationMs: 700, // 暫定。結果演出のミリ秒
+    defaultDeclaration: 'GRD'           , // 暫定。宣言を未選択で時間切れにした時の手
+    historyDisplayCount: 5, // 暫定。画面に表示するCPUの直近実行数
+  },
+  // ===== キャラクター・武器 =====
+  character: {
+    maxHP: 100, // 暫定。初期・最大HP。増やすとKOしにくい
+    multipliers: { ATT: 1, FNT: 1, CNT: 1 }                                 , // 暫定。攻撃三手のHPダメージ倍率
+    criticalRate: 0.10, // 暫定。ダメージイベントごとの会心確率
+  },
+  weapon: {
+    maxAHP: 60, // 暫定。初期・最大AHP。増やすと武器破壊しにくい
+    baseAttack: 20, // 暫定。補正前の攻撃力
+  },
+  // ===== ダメージ・先手・宣言 =====
+  damage: {
+    weaponDamageMultiplier: 0.5, // 原構想。AHPダメージに掛ける基本攻撃力の倍率
+    hpCriticalMultiplier: 2, // 原構想。HP会心のダメージ倍率
+    ahpCriticalMultiplier: 2, // 暫定の既定値。AHP会心倍率（比較例は4）
+    declarationBonus: 0.20, // 暫定。宣言一致で勝った攻撃の加算率
+    maxFirstBonus: 0.40, // 暫定。先手の攻撃増加・敗北時軽減の最大率
+    firstBonusOnClash: false, // 暫定。相打ちで先手側の与ダメージ増加を試す
+    declarationBonusOnClash: false, // 暫定。相打ちに宣言一致補正を適用する
+    firstBonusOnGuard: false, // 暫定。ガード時に先手敗北側の被ダメージ軽減を適用する
+    declarationBonusOnGuard: false, // 暫定。ガードに当たった攻撃に宣言一致補正を適用する
+  },
+  // ===== 防御 =====
+  defense: {
+    stepBaseChance: 0.80, // 暫定。第1段階のステップ成功率。連続ペナルティ・リーチは後続段階
+    stepMinChance: 0.05, // 暫定。ステップ成功率の下限
+    stepMaxChance: 0.95, // 暫定。ステップ成功率の上限
+  },
+  // ===== ランダム／固定手CPU =====
+  cpu: {
+    declarationDelayMs: [800, 800]                    , // 暫定。宣言思考のミリ秒範囲。同値で固定
+    executionDelayMs: [800, 800]                    , // 暫定。実行思考のミリ秒範囲。同値で固定
+  },
+  // ===== 入力 =====
+  input: {
+    keyboard: { ATT: 'KeyA', FNT: 'KeyS', CNT: 'KeyD', STP: 'KeyF', GRD: 'KeyG', CONFIRM: 'Space', PAUSE: 'Escape' }                                 , // 暫定。KeyboardEvent.code
+    gamepad: { ATT: 2, FNT: 1, CNT: 3, STP: 4, GRD: 5, CONFIRM: 0, PAUSE: 9 }                                 , // 暫定。標準マッピングのボタン番号
+    triggerThreshold: 0.5, // 暫定。アナログボタンの押下判定値。高いほど深く押す
+  },
+  // ===== 再現 =====
+  defaultSeed: 12345, // 暫定。既定の乱数シード。変更するとCPUの手と抽選列が変わる
+};
+
+                                           
+
+return {parameters};
+},
+"config/validate.ts": (load) => {
+const { commands } = load("battle/types.ts");
+                                                  
+
+const validSeed = (seed        ) => Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff;
+
+function validateParameters(p            )           {
+  const errors           = [];
+  const check = (key        , valid         , description        ) => {
+    if (!valid) errors.push(`「${key}」は${description}にしてください。`);
+  };
+  const finite = (key        , value        , min        , exclusive = false) =>
+    check(key, Number.isFinite(value) && (exclusive ? value > min : value >= min), exclusive ? `${min}より大きい有限値` : `${min}以上の有限値`);
+  const count = (key        , value        , min        ) =>
+    check(key, Number.isSafeInteger(value) && value >= min, `${min}以上の整数`);
+  const chance = (key        , value        ) => check(key, Number.isFinite(value) && value >= 0 && value <= 1, '0〜1の数値');
+  const r = p.rules;
+  finite('rules.targetBattleSeconds（目標秒数）', r.targetBattleSeconds, 0, true);
+  count('rules.standardMaxTurns（標準ターン上限）', r.standardMaxTurns, 1);
+  if (r.koMaxTurns !== null) count('rules.koMaxTurns（KO系ターン上限）', r.koMaxTurns, 1);
+  count('rules.historyDisplayCount（履歴表示数）', r.historyDisplayCount, 0);
+  finite('rules.pointsPerWin（勝利点）', r.pointsPerWin, 0);
+  finite('rules.declarationLimitMs（宣言受付）', r.declarationLimitMs, 0);
+  finite('rules.firstInputLimitMs（実行待機）', r.firstInputLimitMs, 0);
+  finite('rules.secondInputGraceMs（後手猶予）', r.secondInputGraceMs, 0, true);
+  finite('rules.effectDurationMs（演出時間）', r.effectDurationMs, 0);
+  check('rules.defaultDeclaration（既定宣言）', commands.includes(r.defaultDeclaration), '基本5手のいずれか');
+  finite('character.maxHP（最大HP）', p.character.maxHP, 0, true);
+  finite('weapon.maxAHP（最大AHP）', p.weapon.maxAHP, 0, true);
+  finite('weapon.baseAttack（基本攻撃力）', p.weapon.baseAttack, 0);
+  for (const [key, value] of Object.entries(p.character.multipliers)) finite(`character.multipliers.${key}（攻撃倍率）`, value, 0);
+  chance('character.criticalRate（会心率）', p.character.criticalRate);
+  for (const [key, value] of Object.entries(p.damage)) if (typeof value === 'number') finite(`damage.${key}（ダメージ補正）`, value, 0);
+  chance('damage.maxFirstBonus（上限）', p.damage.maxFirstBonus);
+  for (const [key, value] of Object.entries(p.defense)) chance(`defense.${key}（回避率）`, value);
+  check('defense.stepMaxChance（回避率上限）', p.defense.stepMaxChance >= p.defense.stepMinChance, '回避率下限以上');
+  for (const [key, range] of Object.entries(p.cpu)) {
+    check(`cpu.${key}（思考時間）`, range.length === 2 && range.every(value => Number.isFinite(value) && value >= 0) && range[0] <= range[1], '非負のミリ秒を最小・最大の順に並べた配列');
+  }
+  const keys = Object.values(p.input.keyboard);
+  check('input.keyboard（操作キー）', keys.every(key => /^[A-Za-z][A-Za-z0-9]*$/.test(key)) && new Set(keys).size === keys.length, '空欄や重複のないKeyboardEvent.code');
+  const buttons = Object.values(p.input.gamepad);
+  check('input.gamepad（ボタン番号）', buttons.every(button => Number.isInteger(button) && button >= 0) && new Set(buttons).size === buttons.length, '重複のない非負の整数');
+  chance('input.triggerThreshold（押下閾値）', p.input.triggerThreshold);
+  check('defaultSeed（既定シード）', validSeed(p.defaultSeed), '0〜4294967295の整数');
+  return errors;
+}
+
+return {validSeed, validateParameters};
+},
+"cpu/basic.ts": (load) => {
+                                                          
+const { commands,                               } = load("battle/types.ts");
+
+                                                                                                   
+
+function planCpu(cpu     , phase                             , at        , config            , random              )             {
+  const [min, max] = config.cpu[phase === 'declaration' ? 'declarationDelayMs' : 'executionDelayMs'];
+  const command = cpu.kind === 'fixed' ? cpu[phase] : commands[Math.floor(random() * commands.length)];
+  return { command, at: at + min + (min === max ? 0 : random() * (max - min)) };
+}
+
+return {planCpu};
+},
+"input/controls.ts": (load) => {
+                                                                  
+                                                  
+
+function controlLabel(code        ) {
+  return code.startsWith('Key') ? code.slice(3) : code === 'Escape' ? 'Esc' : code;
+}
+
+const padNames                         = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu' };
+
+function padLabel(index        ) {
+  return padNames[index] ?? `#${index}`;
+}
+
+class Controls {
+          selection          ;
+          confirm = false;
+          keys = new Set        ();
+          pads = new Map                     ();
+          activePad                = null;
+          initialized = false;
+
+  constructor(
+    privateConfig                     ,
+    active               ,
+    togglePause            ,
+    suspend            ,
+    showPadStatus                          ,
+  ) {
+    this.config = privateConfig;
+    this.togglePause = togglePause;
+    this.suspend = suspend;
+    this.showPadStatus = showPadStatus;
+
+    window.addEventListener('keydown', event => {
+      const action = (Object.entries(this.config.keyboard)                      ).find(([, code]) => code === event.code)?.[0];
+      if (!active() || !action) return;
+      // ポーズ中のダイアログはSpaceでフォーカス中のボタンを操作できる。
+      if (event.target instanceof HTMLElement && event.target.closest('dialog') && action !== 'PAUSE') return;
+      event.preventDefault();
+      if (event.repeat || this.keys.has(event.code)) return;
+      this.keys.add(event.code);
+      this.press(action);
+    });
+    window.addEventListener('keyup', event => this.keys.delete(event.code));
+    window.addEventListener('blur', () => this.loseFocus());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.loseFocus();
+    });
+  }
+
+                   config                     ;
+                   togglePause            ;
+                   suspend            ;
+                   showPadStatus                          ;
+
+          loseFocus() {
+    this.keys.clear();
+    this.resetQueue();
+    this.suspend();
+  }
+
+  resetQueue() {
+    this.selection = undefined;
+    this.confirm = false;
+  }
+
+  press(action        ) {
+    if (action === 'PAUSE') this.togglePause();
+    else if (action === 'CONFIRM') this.confirm = true;
+    else this.selection = action;
+  }
+
+  consume() {
+    const input = { selection: this.selection, confirm: this.confirm };
+    this.resetQueue();
+    return input;
+  }
+
+  poll(gameActive         , paused         ) {
+    const devices = Array.from(navigator.getGamepads?.() ?? []).filter((pad)                 => pad !== null);
+    if (this.activePad !== null && !devices.some(device => device.index === this.activePad)) {
+      this.activePad = null;
+      this.resetQueue();
+      this.suspend();
+      gameActive = false;
+    }
+    const next = new Map                     ();
+    let standard = false;
+    for (const pad of devices) {
+      if (pad.mapping !== 'standard') continue;
+      standard = true;
+      const held = new Set        ();
+      pad.buttons.forEach((button, index) => {
+        if (button.pressed || (button.value > 0 && button.value >= this.config.triggerThreshold)) held.add(index);
+      });
+      next.set(pad.index, held);
+      const previous = this.pads.get(pad.index);
+      if (!this.initialized || !previous || !gameActive || (this.activePad !== null && this.activePad !== pad.index)) continue;
+      for (const [action, index] of Object.entries(this.config.gamepad)                      ) {
+        if ((paused && action !== 'PAUSE') || !held.has(index) || previous.has(index)) continue;
+        this.activePad = pad.index;
+        this.press(action);
+      }
+    }
+    this.initialized = true;
+    this.pads = next;
+    this.showPadStatus(standard ? '標準ゲームパッド接続中' : devices.length ? 'このゲームパッドのマッピングには未対応です' : '');
+  }
+
+  releasePad() {
+    this.activePad = null;
+    this.resetQueue();
+  }
+}
+
+return {controlLabel, padLabel, Controls};
+},
+"main.ts": (load) => {
+const { parameters,             } = load("config/parameters.ts");
+const { validateParameters, validSeed } = load("config/validate.ts");
+const { Battle,                                    } = load("battle/controller.ts");
+const { commands,                         } = load("battle/types.ts");
+const { Controls, controlLabel, padLabel } = load("input/controls.ts");
+const { arenaMarkup, renderArena } = load("ui/arena.ts");
+
+const app = document.querySelector             ('#app') ;
+const names                          = { ATT: 'アタック', FNT: 'フェイント', CNT: 'カウンター', STP: 'ステップ', GRD: 'ガード' };
+const errors = validateParameters(parameters);
+if (errors.length) {
+  const title = document.createElement('h1');
+  title.textContent = 'パラメータを確認してください';
+  const list = document.createElement('ul');
+  for (const error of errors) {
+    const item = document.createElement('li');
+    item.textContent = error;
+    list.append(item);
+  }
+  app.append(title, list);
+} else setup();
+
+function setup() {
+  let battle                = null;
+  let lastOptions                      = null;
+  let lastLog                                         = null;
+  let paused = false;
+  let gameTime = 0;
+  let frameTime = performance.now();
+  let lastRender = '';
+  let padMessage = '';
+  let notice = '';
+  let mode                        = 'versus';
+  let selectedRule       = 'standard';
+  let selectedSeed = parameters.defaultSeed;
+  let fixedDeclaration          = 'ATT';
+  let fixedExecution          = 'ATT';
+
+  const $ =                                      (selector        ) => app.querySelector   (selector) ;
+  const label = (action        ) => controlLabel(parameters.input.keyboard[action]);
+  const pad = (action        ) => padLabel(parameters.input.gamepad[action]);
+  const playActive = () => battle !== null && battle.view.phase !== 'result';
+  const controls = new Controls(parameters.input, playActive, () => setPaused(!paused), () => setPaused(true), status => {
+    if (status === padMessage) return;
+    padMessage = status;
+    const display = app.querySelector('#pad-status');
+    if (display) display.textContent = status;
+  });
+
+  function shell(content        ) {
+    app.innerHTML = `<header class="masthead"><button class="brand" data-action="home" type="button">天津爛漫</button><span>戦闘試遊版</span><span class="pad-status" id="pad-status"></span></header>${content}`;
+    $('#pad-status').textContent = padMessage;
+  }
+
+  function title() {
+    battle = null;
+    paused = false;
+    controls.releasePad();
+    shell(`<section class="hero">${arenaMarkup()}
+      <div class="hero-content"><h1>天津爛漫</h1><p>相手の宣言を読み、五つの手で勝負を決める。</p>
+      <button class="primary" data-action="modes" type="button">試遊を始める <span aria-hidden="true">›</span></button></div></section>`);
+  }
+
+  function modes() {
+    battle = null;
+    shell(`<section class="menu"><h1>モード選択</h1>
+      <div class="mode-grid">
+        <button class="mode-card" data-action="versus"><strong>通常対戦</strong><span>ランダムCPUと一対一で対戦する</span></button>
+        <button class="mode-card" data-action="training"><strong>トレーニング</strong><span>宣言・実行を固定したCPUで判定を試す</span></button>
+        <button class="mode-card" disabled><strong>自動戦闘</strong><span>第4段階で追加予定</span></button>
+      </div></section>`);
+  }
+
+  function choiceOptions(selected         ) {
+    return commands.map(command => `<option value="${command}" ${command === selected ? 'selected' : ''}>${names[command]}</option>`).join('');
+  }
+
+  function settings() {
+    battle = null;
+    paused = false;
+    controls.releasePad();
+    const back = lastOptions ? '<button type="button" data-action="rematch">同じ条件で再戦</button>' : '';
+    shell(`<section class="menu"><button class="text-button" type="button" data-action="modes">‹ モード選択</button>
+      <h1>${mode === 'versus' ? '通常対戦' : 'トレーニング'}</h1>
+      <form id="match-settings" class="settings">
+        <label>ルール<select name="rule"><option value="standard" ${selectedRule === 'standard' ? 'selected' : ''}>標準（${parameters.rules.standardMaxTurns}ターン）</option>
+        <option value="ko" ${selectedRule === 'ko' ? 'selected' : ''}>KO系（${parameters.rules.koMaxTurns ?? '上限なし'}）</option></select></label>
+        <label>対戦相手<select name="cpu">
+        ${mode === 'training' ? '<option>固定手</option>' : '<option>ランダム</option>'}
+        <option disabled>パターン（第2段階）</option><option disabled>反応型・公開情報参照（第2段階）</option><option disabled>反応型・後出し（第2段階）</option></select></label>
+        ${mode === 'training' ? `<label>CPUの宣言<select name="declare">${choiceOptions(fixedDeclaration)}</select></label>
+        <label>CPUの実行<select name="execute">${choiceOptions(fixedExecution)}</select></label>` : ''}
+        <label>乱数シード<input name="seed" type="number" step="1" min="0" max="4294967295" required value="${selectedSeed}"></label>
+        <p class="form-error" id="form-error" role="alert"></p>
+        <div class="actions"><button class="primary" type="submit">対戦開始</button>${back}</div>
+      </form>
+      <details open><summary>操作と勝敗</summary>
+        <p>宣言と実行でそれぞれ手を選び、独立した決定ボタンで確定します。宣言は双方同時に公開されます。</p>
+        <p>攻撃は アタック → フェイント → カウンター → アタック の順で勝ちます。ガードは武器耐久を消費して守り、ステップは確率で回避します。</p>
+        <p>HPが0になるとKO、武器耐久（AHP）が0になると武器破壊で決着します。標準ルールで上限まで進んだ場合は、判定ポイントで勝敗が決まります。</p>
+      </details>
+      ${lastLog ? '<button type="button" data-action="export">直前の対戦ログを保存</button>' : ''}
+      <p id="notice" class="notice"></p></section>`);
+    $('#notice').textContent = notice;
+    $('#match-settings').addEventListener('submit', event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget                   );
+      const seed = Number(form.get('seed'));
+      if (!validSeed(seed)) {
+        $('#form-error').textContent = '乱数シードを整数で入力してください。';
+        return;
+      }
+      selectedRule = form.get('rule') === 'ko' ? 'ko' : 'standard';
+      selectedSeed = seed;
+      if (mode === 'training') {
+        fixedDeclaration = form.get('declare')           ;
+        fixedExecution = form.get('execute')           ;
+      }
+      start({ rule: selectedRule, seed, cpu: mode === 'versus' ? { kind: 'random' }
+        : { kind: 'fixed', declaration: fixedDeclaration, execution: fixedExecution } });
+    });
+  }
+
+  function fighter(side        , name        ) {
+    return `<section class="fighter-card fighter-${side}"><div class="fighter-name"><strong>${name}</strong><span id="pts-${side}"></span></div>
+        <div class="meter-line"><span>HP</span><meter id="hp-${side}" min="0" aria-label="${name}のHP"></meter><span id="hp-num-${side}"></span></div>
+        <div class="meter-line"><span>AHP</span><meter id="ahp-${side}" min="0" aria-label="${name}の武器耐久"></meter><span id="ahp-num-${side}"></span></div></section>`;
+  }
+
+  function start(options              ) {
+    lastOptions = options;
+    battle = new Battle(parameters, options);
+    controls.releasePad();
+    paused = false;
+    gameTime = 0;
+    frameTime = performance.now();
+    lastRender = '';
+    notice = '';
+    shell(`<section class="match">
+      <div class="match-head">${fighter(0, 'あなた')}<div class="turn"><span>ターン</span><strong id="turn"></strong>
+      <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
+      <div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>
+      ${arenaMarkup()}
+      <section class="command-panel" aria-label="戦闘操作">
+        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time></div>
+        <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
+        <div class="command-row">${commands.map((command, index) => `<button type="button" data-command="${command}" aria-pressed="false">
+          <strong>${names[command]}</strong><span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span>
+          <span class="command-type">${index < 3 ? '攻撃' : '防御'}</span></button>`).join('')}
+          <button class="primary confirm" type="button" data-action="confirm"><strong>決定</strong><span><kbd>${label('CONFIRM')}</kbd> <small>${pad('CONFIRM')}</small></span></button>
+        </div>
+        <p id="history"></p>
+      </section>
+      <dialog id="pause-dialog"><h2>一時停止</h2><div class="actions">
+      <button class="primary" data-action="resume" type="button" autofocus>再開</button>
+      <button data-action="interrupt" type="button">中断して設定へ</button></div></dialog></section>`);
+    $('#pause-dialog').addEventListener('cancel', event => event.preventDefault());
+    renderBattle(battle.view);
+  }
+
+  function renderBattle(view            ) {
+    const remaining = $('#remaining');
+    remaining.textContent = view.phase === 'effect' ? '' : `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`;
+    $                     ('#countdown').value = view.phase === 'effect' ? 0 : view.remaining / Math.max(1, view.inputWindow);
+    const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.selection, view.declarations, view.result?.turn]);
+    if (snapshot === lastRender) return;
+    lastRender = snapshot;
+    $('#turn').textContent = view.maxTurn === null ? `${view.turn} / 上限なし` : `${view.turn} / ${view.maxTurn}`;
+    view.fighters.forEach((fighter, side) => {
+      for (const resource of ['hp', 'ahp']         ) {
+        const element = $                  (`#${resource}-${side}`);
+        element.max = resource === 'hp' ? view.maxHP : view.maxAHP;
+        element.value = fighter[resource];
+        $(`#${resource}-num-${side}`).textContent = fighter[resource].toFixed(1);
+      }
+      $(`#pts-${side}`).textContent = `${fighter.points} 点`;
+      $(`#declaration-${side}`).textContent = view.declarations
+        ? `${side === 0 ? 'あなた' : 'CPU'}の宣言　${names[view.declarations[side]]}`
+        : `${side === 0 ? 'あなた' : 'CPU'}の宣言　${view.picked[side] ? '確定済み' : '受付中'}`;
+    });
+    const phaseLabels = { declaration: '宣言', execution: '実行', effect: '判定', result: '終了' };
+    $('#phase').textContent = phaseLabels[view.phase];
+    $('#lock').textContent = view.phase === 'effect' && view.result
+      ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
+      : view.phase === 'execution' && view.picked.some(Boolean)
+        ? view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定'
+        : view.picked[0] ? 'あなたは確定済み' : '手を選んで決定';
+    for (const button of app.querySelectorAll                   ('[data-command]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
+      button.disabled = view.phase === 'effect' || view.picked[0];
+    }
+    $                   ('[data-action="confirm"]').disabled = view.phase === 'effect' || view.picked[0] || !view.selection;
+    $('#history').textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
+    renderArena(app, view);
+  }
+
+  function result() {
+    if (!battle) return;
+    lastLog = battle.exportLog();
+    const { winner, reasons } = lastLog.outcome ;
+    const ending = winner === 0 ? 'あなたの勝利' : winner === 1 ? 'CPUの勝利' : '引き分け';
+    const final = battle.view.fighters;
+    shell(`<section class="menu result"><p class="result-reason">${reasons.join('・')}</p><h1>${ending}</h1>
+      <div class="result-stats"><div><span>ターン数</span><strong>${lastLog.turns.length}</strong></div>
+      <div><span>試合時間</span><strong>${(lastLog.activeTimeMs / 1000).toFixed(1)} 秒</strong></div>
+      <div><span>ポイント（あなた / CPU）</span><strong>${final[0].points} / ${final[1].points}</strong></div></div>
+      <div class="actions"><button class="primary" data-action="rematch">同じ条件で再戦</button>
+      <button data-action="settings">設定</button><button data-action="home">タイトル</button>
+      <button data-action="export">対戦ログを保存</button></div></section>`);
+    battle = null;
+    controls.releasePad();
+  }
+
+  function setPaused(next         ) {
+    if (!playActive() || paused === next) return;
+    paused = next;
+    controls.resetQueue();
+    frameTime = performance.now();
+    const dialog = $                   ('#pause-dialog');
+    if (paused) dialog.showModal();
+    else dialog.close();
+  }
+
+  function abort() {
+    if (battle) lastLog = battle.exportLog(true);
+    notice = lastLog?.interrupted ? '対戦を中断しました。ここから直前のログを保存できます。' : '';
+    settings();
+  }
+
+  function exportLog() {
+    if (!lastLog) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(lastLog, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `amatsu-ranman-${lastLog.options.seed}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  app.addEventListener('click', event => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest                   ('button');
+    if (!button || button.disabled) return;
+    const command = button.dataset.command                       ;
+    if (command && !paused) controls.press(command);
+    switch (button.dataset.action) {
+      case 'home': if (playActive()) setPaused(true); else title(); break;
+      case 'modes': modes(); break;
+      case 'versus': mode = 'versus'; settings(); break;
+      case 'training': mode = 'training'; settings(); break;
+      case 'settings': settings(); break;
+      case 'rematch': if (lastOptions) start(lastOptions); break;
+      case 'confirm': if (!paused) controls.press('CONFIRM'); break;
+      case 'pause': setPaused(true); break;
+      case 'resume': setPaused(false); break;
+      case 'interrupt': abort(); break;
+      case 'export': exportLog(); break;
+    }
+  });
+
+  function frame(at        ) {
+    const elapsed = Math.max(0, at - frameTime);
+    frameTime = at;
+    const wasPaused = paused;
+    controls.poll(playActive(), paused);
+    if (battle && !paused) {
+      if (!wasPaused) gameTime += elapsed;
+      battle.advance(gameTime, controls.consume());
+      if (battle.view.phase === 'result') result();
+      else renderBattle(battle.view);
+    }
+    requestAnimationFrame(frame);
+  }
+  title();
+  requestAnimationFrame(frame);
+}
+
+return {};
+},
+"ui/arena.ts": (load) => {
+                                                          
+
+function arenaMarkup() {
+  return `<div class="arena">
+    <div class="moon"></div><div class="ridge ridge-far"></div><div class="ridge ridge-near"></div>
+    <div class="torii"><i></i><i></i><b></b></div><div class="arena-floor"></div>
+    <div class="duelist duelist-left">${fighterMarkup()}</div>
+    <div class="duelist duelist-right">${fighterMarkup()}</div>
+    <div class="impact" aria-hidden="true"></div>
+    <div class="arena-caption"><p id="arena-event"></p><small id="arena-detail"></small></div>
+  </div>`;
+}
+
+function fighterMarkup() {
+  return `<div class="figure" aria-hidden="true">
+    <i class="shadow"></i><i class="trail"></i><i class="hair"></i><i class="head"></i>
+    <i class="collar"></i><i class="body"></i><i class="sash"></i><i class="leg front"></i>
+    <i class="leg back"></i><i class="arm"></i><i class="sword"></i>
+  </div>`;
+}
+
+const verdictLabels = {
+  hit: '有効打', clash: '相打ち', guard: 'ガード', evade: 'ステップ成功',
+  'missed-step': 'ステップ失敗', neutral: '無判定', timeout: '後手の時間切れ', idle: '双方の未確定',
+};
+
+function renderArena(root             , view            ) {
+  const event = root.querySelector             ('#arena-event') ;
+  const detail = root.querySelector             ('#arena-detail') ;
+  const result = view.result;
+  const arena = root.querySelector             ('.arena') ;
+  arena.dataset.effect = view.phase === 'effect' ? result?.verdict.kind ?? '' : '';
+  arena.dataset.winner = result?.verdict.winner?.toString() ?? '';
+  arena.dataset.critical = String(!!result?.verdict.damage.some(hit => hit.critical));
+  if (result) {
+    event.textContent = verdictLabels[result.verdict.kind];
+    const hitText = result.verdict.damage.map(hit =>
+      `${hit.target === 0 ? 'あなた' : 'CPU'} ${hit.resource.toUpperCase()} −${hit.amount.toFixed(1)}${hit.critical ? '・会心' : ''}`);
+    const winner = result.verdict.winner;
+    if (winner !== null && result.verdict.points[winner] > 0) {
+      hitText.push(`${winner === 0 ? 'あなた' : 'CPU'} ＋${result.verdict.points[winner]}点`);
+    }
+    detail.textContent = hitText.join('　');
+  } else {
+    event.textContent = '';
+    detail.textContent = '';
+  }
+}
+
+return {arenaMarkup, verdictLabels, renderArena};
+}};
+const loaded = Object.create(null);
+const load = id => loaded[id] ?? (loaded[id] = modules[id](load));
+load("main.ts");
+})();
+</script>
+  </body>
+</html>
