@@ -2,6 +2,9 @@ import type { Attack, BasicCommand, Command, Element } from '../battle/types.ts'
 
 export type Action = BasicCommand | 'SKILL' | 'CONFIRM' | 'PAUSE';
 
+export const attackDirections = ['UP', 'LEFT', 'RIGHT'] as const;
+type PadAction = Exclude<Action, Attack> | typeof attackDirections[number];
+
 export const parameters = {
   // ===== 試合ルール・時間 =====
   rules: {
@@ -145,7 +148,7 @@ export const parameters = {
   // ===== 入力 =====
   input: {
     keyboard: { ATT: 'KeyA', FNT: 'KeyS', CNT: 'KeyD', STP: 'KeyF', GRD: 'KeyG', SKILL: 'KeyH', CONFIRM: 'Space', PAUSE: 'Escape' } satisfies Record<Action, string>, // 暫定。KeyboardEvent.code
-    gamepad: { ATT: 2, FNT: 1, CNT: 3, STP: 4, GRD: 5, SKILL: 6, CONFIRM: 0, PAUSE: 9 } satisfies Record<Action, number>, // 暫定。標準マッピングのボタン番号
+    gamepad: { UP: 12, LEFT: 14, RIGHT: 15, STP: 4, GRD: 5, SKILL: 6, CONFIRM: 0, PAUSE: 9 } satisfies Record<PadAction, number>, // 標準ボタン番号。十字キーの方向は攻撃系の表示位置に対応
     triggerThreshold: 0.5, // 暫定。アナログボタンの押下判定値。高いほど深く押す
   },
   // ===== 再現 =====

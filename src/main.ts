@@ -1,15 +1,15 @@
-import { parameters, type Action } from './config/parameters.ts';
+import { attackDirections, parameters, type Action } from './config/parameters.ts';
 import { demoOptions, makeDemoParameters } from './config/demo.ts';
 import { demoGuide } from './ui/demo-guide.ts';
 import { validateParameters, validSeed } from './config/validate.ts';
 import { Battle, type MatchOptions, type BattleView } from './battle/controller.ts';
-import { commands, executionCommands, isAttack, type BasicCommand, type Command, type Pace, type Rule } from './battle/types.ts';
+import { commands, executionCommands, isAttack, type Attack, type BasicCommand, type Command, type Pace, type Rule } from './battle/types.ts';
 import { Controls, controlLabel, padLabel } from './input/controls.ts';
 import { arenaMarkup, renderArena } from './ui/arena.ts';
 import { battleLogMarkup, cpuLabels } from './ui/battle-log.ts';
 import type { Cpu } from './cpu/basic.ts';
 import { DamageMeter } from './ui/damage-meter.ts';
-import { formatMultiplier, names, renderStamina, renderTendencies, staminaMarkup, TriangleDisplay, triangleMarkup } from './ui/commands.ts';
+import { formatMultiplier, names, renderStamina, renderTendencies, staminaMarkup, TriangleDisplay, triangleMarkup, triangleOrder } from './ui/commands.ts';
 import './style.css';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -61,7 +61,10 @@ function setup() {
 
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector)!;
   const label = (action: Action) => controlLabel(parameters.input.keyboard[action]);
-  const pad = (action: Action) => padLabel(parameters.input.gamepad[action]);
+  const defaultAttackOrder = triangleOrder('ATT');
+  const directionLabel = (index: number) => padLabel(parameters.input.gamepad[attackDirections[index]]);
+  const attackPadLabel = (command: Attack) => directionLabel(defaultAttackOrder.indexOf(command));
+  const pad = (action: Exclude<Action, Attack>) => padLabel(parameters.input.gamepad[action]);
   const playActive = () => battle !== null && battle.view.phase !== 'result';
   const controls = new Controls(parameters.input, playActive, () => setPaused(!paused), () => setPaused(true), status => {
     if (status === padMessage) return;
@@ -236,7 +239,7 @@ function setup() {
         ${triangle ? '' : `<div class="command-row">${commandButtons(false)}${decisionButtons()}</div><p id="history"></p>`}
       </section>
       ${triangle ? arenaMarkup(`<div class="arena-controls" aria-label="戦闘操作">
-        ${triangleMarkup(0, view, label, pad)}${triangleMarkup(1, view, label, pad)}
+        ${triangleMarkup(0, view, label, attackPadLabel)}${triangleMarkup(1, view, label, attackPadLabel)}
         <div class="command-row arena-defense" role="group" aria-label="足元の防御コマンド">${commandButtons(true)}</div>
         <div class="command-row arena-decisions" role="group" aria-label="スキルと決定">${decisionButtons()}</div>
         <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
@@ -256,7 +259,7 @@ function setup() {
       return commands.filter(command => !defenseOnly || !isAttack(command)).map(command =>
         `<button type="button" data-command="${command}" aria-pressed="false">
           <strong>${names[command]}${isAttack(command) ? ` <small>${formatMultiplier(view.multipliers[command])}</small>` : ''}</strong>
-          <span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span></button>`).join('');
+          <span><kbd>${label(command)}</kbd> <small>${isAttack(command) ? attackPadLabel(command) : pad(command)}</small></span></button>`).join('');
     }
 
     function decisionButtons() {
@@ -336,7 +339,7 @@ function setup() {
     const history = app.querySelector('#history');
     if (history) history.textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
     else {
-      triangleDisplay.render(app, view);
+      triangleDisplay.render(app, view, directionLabel);
       if (battle && view.completedTurns !== renderedTurns) {
         renderedTurns = view.completedTurns;
         renderTendencies($('#tendencies'), battle.completedTurns, view, view.historyDisplayCount);
@@ -416,7 +419,7 @@ function setup() {
     const elapsed = Math.max(0, at - frameTime);
     frameTime = at;
     const wasPaused = paused;
-    controls.poll(playActive(), paused);
+    controls.poll(playActive(), paused, battle?.triangleUI ? triangleDisplay.attackOrder(0) : defaultAttackOrder);
     if (app.dataset.hints !== controls.hintDevice) app.dataset.hints = controls.hintDevice;
     if (battle && !paused) {
       if (!wasPaused) gameTime += elapsed;

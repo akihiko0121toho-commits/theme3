@@ -79,9 +79,14 @@ export function triangleMarkup(side: Side, view: BattleView, keyLabel: (command:
 
 export class TriangleDisplay {
   private readonly rotation: [number, number] = [0, 0];
+  private readonly top: [Attack, Attack] = ['ATT', 'ATT'];
   private turn = 0;
 
-  render(root: HTMLElement, view: BattleView) {
+  attackOrder(side: Side) {
+    return triangleOrder(this.top[side]);
+  }
+
+  render(root: HTMLElement, view: BattleView, directionLabel: (index: number) => string) {
     const newTurn = view.turn !== this.turn;
     this.turn = view.turn;
     for (const side of [0, 1] as const) {
@@ -89,7 +94,8 @@ export class TriangleDisplay {
       const declaration = view.declarations[side];
       const top = declaration && isAttack(declaration) ? declaration : null;
       if (top || (newTurn && view.thinkingUI.resetRotationEachTurn)) {
-        const target = attacks.indexOf(top ?? 'ATT') * 120;
+        this.top[side] = top ?? 'ATT';
+        const target = attacks.indexOf(this.top[side]) * 120;
         const delta = ((target - this.rotation[side] + 180) % 360 + 360) % 360 - 180;
         this.rotation[side] += delta;
       }
@@ -107,12 +113,15 @@ export class TriangleDisplay {
       chain.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
       chain.style.setProperty('--step-ms', `${view.thinkingUI.reasoningStepMs}ms`);
       panel.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
+      const order = this.attackOrder(side);
       for (const [index, command] of attacks.entries()) {
         const orbit = panel.querySelector<HTMLElement>(`[data-orbit="${command}"]`)!;
         const angle = this.rotation[side] - index * 120;
         orbit.style.setProperty('--angle', `${angle}deg`);
         orbit.style.setProperty('--inverse-angle', `${-angle}deg`);
         const node = orbit.querySelector<HTMLElement>('.triangle-node')!;
+        const hint = node.querySelector('.hint-pad');
+        if (hint) hint.textContent = directionLabel(order.indexOf(command));
         node.classList.toggle('declared', command === declaration);
         const blocked = (side === 1 || view.phase !== 'declaration') && !view.stamina[side].attackAllowed;
         node.classList.toggle('attack-blocked', blocked);

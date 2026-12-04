@@ -1,11 +1,12 @@
-import type { Action, Parameters } from '../config/parameters.ts';
-import type { BasicCommand } from '../battle/types.ts';
+import { attackDirections, type Action, type Parameters } from '../config/parameters.ts';
+import type { Attack, BasicCommand } from '../battle/types.ts';
 
 export function controlLabel(code: string) {
   return code.startsWith('Key') ? code.slice(3) : code === 'Escape' ? 'Esc' : code;
 }
 
-const padNames: Record<number, string> = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu' };
+const padNames: Record<number, string> = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu',
+  12: '↑', 13: '↓', 14: '←', 15: '→' };
 
 export function padLabel(index: number) {
   return padNames[index] ?? `#${index}`;
@@ -78,7 +79,7 @@ export class Controls {
     return input;
   }
 
-  poll(gameActive: boolean, paused: boolean) {
+  poll(gameActive: boolean, paused: boolean, attackOrder: readonly [Attack, Attack, Attack]) {
     const devices = Array.from(navigator.getGamepads?.() ?? []).filter((pad): pad is Gamepad => pad !== null);
     if (this.activePad !== null && !devices.some(device => device.index === this.activePad)) {
       this.activePad = null;
@@ -99,11 +100,13 @@ export class Controls {
       next.set(pad.index, held);
       const previous = this.pads.get(pad.index);
       if (!this.initialized || !previous || !gameActive || (this.activePad !== null && this.activePad !== pad.index)) continue;
-      for (const [action, index] of Object.entries(this.config.gamepad) as [Action, number][]) {
+      for (const [action, index] of Object.entries(this.config.gamepad) as [keyof Parameters['input']['gamepad'], number][]) {
         if ((paused && action !== 'PAUSE') || !held.has(index) || previous.has(index)) continue;
         this.activePad = pad.index;
         this.hintDevice = 'gamepad';
-        this.press(action);
+        if (action === 'UP' || action === 'LEFT' || action === 'RIGHT') {
+          this.press(attackOrder[attackDirections.indexOf(action)]);
+        } else this.press(action);
       }
     }
     this.initialized = true;

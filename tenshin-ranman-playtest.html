@@ -1441,6 +1441,9 @@ return {makeDemoParameters, demoOptions};
 
 
 
+const attackDirections = ['UP', 'LEFT', 'RIGHT']         ;
+
+
 const parameters = {
   // ===== 試合ルール・時間 =====
   rules: {
@@ -1584,7 +1587,7 @@ const parameters = {
   // ===== 入力 =====
   input: {
     keyboard: { ATT: 'KeyA', FNT: 'KeyS', CNT: 'KeyD', STP: 'KeyF', GRD: 'KeyG', SKILL: 'KeyH', CONFIRM: 'Space', PAUSE: 'Escape' }                                 , // 暫定。KeyboardEvent.code
-    gamepad: { ATT: 2, FNT: 1, CNT: 3, STP: 4, GRD: 5, SKILL: 6, CONFIRM: 0, PAUSE: 9 }                                 , // 暫定。標準マッピングのボタン番号
+    gamepad: { UP: 12, LEFT: 14, RIGHT: 15, STP: 4, GRD: 5, SKILL: 6, CONFIRM: 0, PAUSE: 9 }                                    , // 標準ボタン番号。十字キーの方向は攻撃系の表示位置に対応
     triggerThreshold: 0.5, // 暫定。アナログボタンの押下判定値。高いほど深く押す
   },
   // ===== 再現 =====
@@ -1593,7 +1596,7 @@ const parameters = {
 
 
 
-return {parameters};
+return {attackDirections, parameters};
 },
 "config/validate.ts": (load) => {
 const { commands, elements, executionCommands } = load("battle/types.ts");
@@ -1839,14 +1842,15 @@ function planCpu(cpu     , phase          , at        , config            , rand
 return {cpuDistribution, planCpu};
 },
 "input/controls.ts": (load) => {
-
+const { attackDirections,                              } = load("config/parameters.ts");
 
 
 function controlLabel(code        ) {
   return code.startsWith('Key') ? code.slice(3) : code === 'Escape' ? 'Esc' : code;
 }
 
-const padNames                         = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu' };
+const padNames                         = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'View', 9: 'Menu',
+  12: '↑', 13: '↓', 14: '←', 15: '→' };
 
 function padLabel(index        ) {
   return padNames[index] ?? `#${index}`;
@@ -1919,7 +1923,7 @@ class Controls {
     return input;
   }
 
-  poll(gameActive         , paused         ) {
+  poll(gameActive         , paused         , attackOrder                                   ) {
     const devices = Array.from(navigator.getGamepads?.() ?? []).filter((pad)                 => pad !== null);
     if (this.activePad !== null && !devices.some(device => device.index === this.activePad)) {
       this.activePad = null;
@@ -1940,11 +1944,13 @@ class Controls {
       next.set(pad.index, held);
       const previous = this.pads.get(pad.index);
       if (!this.initialized || !previous || !gameActive || (this.activePad !== null && this.activePad !== pad.index)) continue;
-      for (const [action, index] of Object.entries(this.config.gamepad)                      ) {
+      for (const [action, index] of Object.entries(this.config.gamepad)                                                    ) {
         if ((paused && action !== 'PAUSE') || !held.has(index) || previous.has(index)) continue;
         this.activePad = pad.index;
         this.hintDevice = 'gamepad';
-        this.press(action);
+        if (action === 'UP' || action === 'LEFT' || action === 'RIGHT') {
+          this.press(attackOrder[attackDirections.indexOf(action)]);
+        } else this.press(action);
       }
     }
     this.initialized = true;
@@ -1961,18 +1967,18 @@ class Controls {
 return {controlLabel, padLabel, Controls};
 },
 "main.ts": (load) => {
-const { parameters,             } = load("config/parameters.ts");
+const { attackDirections, parameters,             } = load("config/parameters.ts");
 const { demoOptions, makeDemoParameters } = load("config/demo.ts");
 const { demoGuide } = load("ui/demo-guide.ts");
 const { validateParameters, validSeed } = load("config/validate.ts");
 const { Battle,                                    } = load("battle/controller.ts");
-const { commands, executionCommands, isAttack,                                                       } = load("battle/types.ts");
+const { commands, executionCommands, isAttack,                                                                    } = load("battle/types.ts");
 const { Controls, controlLabel, padLabel } = load("input/controls.ts");
 const { arenaMarkup, renderArena } = load("ui/arena.ts");
 const { battleLogMarkup, cpuLabels } = load("ui/battle-log.ts");
 
 const { DamageMeter } = load("ui/damage-meter.ts");
-const { formatMultiplier, names, renderStamina, renderTendencies, staminaMarkup, TriangleDisplay, triangleMarkup } = load("ui/commands.ts");
+const { formatMultiplier, names, renderStamina, renderTendencies, staminaMarkup, TriangleDisplay, triangleMarkup, triangleOrder } = load("ui/commands.ts");
 
 const app = document.querySelector             ('#app') ;
 const gameTitle = '天津爛漫！';
@@ -2023,7 +2029,10 @@ function setup() {
 
   const $ =                                      (selector        ) => app.querySelector   (selector) ;
   const label = (action        ) => controlLabel(parameters.input.keyboard[action]);
-  const pad = (action        ) => padLabel(parameters.input.gamepad[action]);
+  const defaultAttackOrder = triangleOrder('ATT');
+  const directionLabel = (index        ) => padLabel(parameters.input.gamepad[attackDirections[index]]);
+  const attackPadLabel = (command        ) => directionLabel(defaultAttackOrder.indexOf(command));
+  const pad = (action                         ) => padLabel(parameters.input.gamepad[action]);
   const playActive = () => battle !== null && battle.view.phase !== 'result';
   const controls = new Controls(parameters.input, playActive, () => setPaused(!paused), () => setPaused(true), status => {
     if (status === padMessage) return;
@@ -2198,7 +2207,7 @@ function setup() {
         ${triangle ? '' : `<div class="command-row">${commandButtons(false)}${decisionButtons()}</div><p id="history"></p>`}
       </section>
       ${triangle ? arenaMarkup(`<div class="arena-controls" aria-label="戦闘操作">
-        ${triangleMarkup(0, view, label, pad)}${triangleMarkup(1, view, label, pad)}
+        ${triangleMarkup(0, view, label, attackPadLabel)}${triangleMarkup(1, view, label, attackPadLabel)}
         <div class="command-row arena-defense" role="group" aria-label="足元の防御コマンド">${commandButtons(true)}</div>
         <div class="command-row arena-decisions" role="group" aria-label="スキルと決定">${decisionButtons()}</div>
         <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
@@ -2218,7 +2227,7 @@ function setup() {
       return commands.filter(command => !defenseOnly || !isAttack(command)).map(command =>
         `<button type="button" data-command="${command}" aria-pressed="false">
           <strong>${names[command]}${isAttack(command) ? ` <small>${formatMultiplier(view.multipliers[command])}</small>` : ''}</strong>
-          <span><kbd>${label(command)}</kbd> <small>${pad(command)}</small></span></button>`).join('');
+          <span><kbd>${label(command)}</kbd> <small>${isAttack(command) ? attackPadLabel(command) : pad(command)}</small></span></button>`).join('');
     }
 
     function decisionButtons() {
@@ -2298,7 +2307,7 @@ function setup() {
     const history = app.querySelector('#history');
     if (history) history.textContent = view.cpuHistory.length ? `CPUの実行履歴　${view.cpuHistory.map(command => names[command]).join(' → ')}` : 'CPUの実行履歴　—';
     else {
-      triangleDisplay.render(app, view);
+      triangleDisplay.render(app, view, directionLabel);
       if (battle && view.completedTurns !== renderedTurns) {
         renderedTurns = view.completedTurns;
         renderTendencies($('#tendencies'), battle.completedTurns, view, view.historyDisplayCount);
@@ -2378,7 +2387,7 @@ function setup() {
     const elapsed = Math.max(0, at - frameTime);
     frameTime = at;
     const wasPaused = paused;
-    controls.poll(playActive(), paused);
+    controls.poll(playActive(), paused, battle?.triangleUI ? triangleDisplay.attackOrder(0) : defaultAttackOrder);
     if (app.dataset.hints !== controls.hintDevice) app.dataset.hints = controls.hintDevice;
     if (battle && !paused) {
       if (!wasPaused) gameTime += elapsed;
@@ -2670,9 +2679,14 @@ function triangleMarkup(side      , view            , keyLabel                  
 
 class TriangleDisplay {
                    rotation                   = [0, 0];
+                   top                   = ['ATT', 'ATT'];
           turn = 0;
 
-  render(root             , view            ) {
+  attackOrder(side      ) {
+    return triangleOrder(this.top[side]);
+  }
+
+  render(root             , view            , directionLabel                           ) {
     const newTurn = view.turn !== this.turn;
     this.turn = view.turn;
     for (const side of [0, 1]         ) {
@@ -2680,7 +2694,8 @@ class TriangleDisplay {
       const declaration = view.declarations[side];
       const top = declaration && isAttack(declaration) ? declaration : null;
       if (top || (newTurn && view.thinkingUI.resetRotationEachTurn)) {
-        const target = attacks.indexOf(top ?? 'ATT') * 120;
+        this.top[side] = top ?? 'ATT';
+        const target = attacks.indexOf(this.top[side]) * 120;
         const delta = ((target - this.rotation[side] + 180) % 360 + 360) % 360 - 180;
         this.rotation[side] += delta;
       }
@@ -2698,12 +2713,15 @@ class TriangleDisplay {
       chain.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
       chain.style.setProperty('--step-ms', `${view.thinkingUI.reasoningStepMs}ms`);
       panel.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
+      const order = this.attackOrder(side);
       for (const [index, command] of attacks.entries()) {
         const orbit = panel.querySelector             (`[data-orbit="${command}"]`) ;
         const angle = this.rotation[side] - index * 120;
         orbit.style.setProperty('--angle', `${angle}deg`);
         orbit.style.setProperty('--inverse-angle', `${-angle}deg`);
         const node = orbit.querySelector             ('.triangle-node') ;
+        const hint = node.querySelector('.hint-pad');
+        if (hint) hint.textContent = directionLabel(order.indexOf(command));
         node.classList.toggle('declared', command === declaration);
         const blocked = (side === 1 || view.phase !== 'declaration') && !view.stamina[side].attackAllowed;
         node.classList.toggle('attack-blocked', blocked);
