@@ -569,6 +569,8 @@ button.triangle-node{pointer-events:auto}
 #demo-guide h2{margin:0 0 8px;color:var(--accent);font-size:1.25rem}
 #demo-guide p{margin:0 0 16px;font-size:.95rem}
 #demo-guide button{display:block;margin-left:auto}
+#app[data-edition="demo"] .match-triangles{grid-template-rows:auto minmax(0,1fr)}
+.arena-skip{position:absolute;top:8px;right:8px;min-height:36px;padding:4px 8px;font-size:.76rem;pointer-events:auto}
 #app[data-edition="demo"] #tendencies>small{display:none}
 #app[data-edition="demo"] .arena .triangle-node:focus-visible,
 #app[data-edition="demo"] .arena .command-row button:focus-visible{outline-style:dashed}
@@ -2199,16 +2201,17 @@ function setup() {
       <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
       ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
       ${triangle ? '' : arenaMarkup()}
-      <section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
-        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span>${demo ? '' : '<time id="remaining"></time>'}
+      ${demo ? '' : `<section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
+        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time>
           ${triangle && battle.pace === 'normal' ? '<button type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}</div>
         <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
         ${triangle ? '' : `<div class="command-row">${commandButtons(false)}${decisionButtons()}</div><p id="history"></p>`}
-      </section>
+      </section>`}
       ${triangle ? arenaMarkup(`<div class="arena-controls" aria-label="戦闘操作">
         ${triangleMarkup(0, view, label, attackPadLabel)}${triangleMarkup(1, view, label, attackPadLabel)}
         <div class="command-row arena-defense" role="group" aria-label="足元の防御コマンド">${commandButtons(true)}</div>
         <div class="command-row arena-decisions" role="group" aria-label="スキルと決定">${decisionButtons()}</div>
+        ${demo ? '<button class="arena-skip" type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}
         <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
       </div>`) : ''}
       ${demo ? `<dialog id="demo-guide" aria-labelledby="demo-guide-title" aria-describedby="demo-guide-text">
@@ -2254,9 +2257,11 @@ function setup() {
     const remaining = app.querySelector('#remaining');
     if (remaining) remaining.textContent = timed ? `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`
       : view.expired ? '期限到達' : animating || view.phase === 'effect' ? '' : '無制限';
-    const countdown = $                     ('#countdown');
-    countdown.hidden = !timed;
-    if (timed) countdown.value = view.remaining / Math.max(1, view.inputWindow);
+    const countdown = app.querySelector                     ('#countdown');
+    if (countdown) {
+      countdown.hidden = !timed;
+      if (timed) countdown.value = view.remaining / Math.max(1, view.inputWindow);
+    }
     const skip = app.querySelector                   ('[data-action="skip"]');
     if (skip) skip.hidden = !animating;
     const step = view.phase === 'reasoning' ? Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs) : -1;
@@ -2276,17 +2281,19 @@ function setup() {
       if (text) text.textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration]
         : view.pace === 'normal' && view.confirmed[side] ? '確定・待機' : '受付中'}`;
     });
-    const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
-    $('#phase').textContent = phaseLabels[view.phase];
-    $('#lock').textContent = view.phase === 'execution' && view.skills[0].forcedRotation
-      ? '展開の最終ターン・五行転回を自動確定'
-      : view.phase === 'effect' && view.result
-      ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
-      : view.phase === 'reasoning' ? '仮の読み合い'
-      : animating ? '双方の宣言を公開'
-      : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
-        : view.expired ? '手を選んで決定してください' : '手を選んで決定')
-      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
+    if (!demo) {
+      const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
+      $('#phase').textContent = phaseLabels[view.phase];
+      $('#lock').textContent = view.phase === 'execution' && view.skills[0].forcedRotation
+        ? '展開の最終ターン・五行転回を自動確定'
+        : view.phase === 'effect' && view.result
+        ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
+        : view.phase === 'reasoning' ? '仮の読み合い'
+        : animating ? '双方の宣言を公開'
+        : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
+          : view.expired ? '手を選んで決定してください' : '手を選んで決定')
+        : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
+    }
     for (const button of app.querySelectorAll                   ('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
       const attackBlocked = view.phase === 'execution' && !view.stamina[0].attackAllowed && isAttack(button.dataset.command           );
@@ -2441,7 +2448,7 @@ function arenaMarkup(controls = '') {
     <div class="impact" aria-hidden="true"></div>
     <div class="point-pop point-0" aria-hidden="true"></div><div class="point-pop point-1" aria-hidden="true"></div>
     ${controls}
-    <div class="arena-caption"><p id="arena-event"></p><small id="arena-detail"></small></div>
+    <div class="arena-caption" role="status"><p id="arena-event"></p><small id="arena-detail"></small></div>
   </div>`;
 }
 
@@ -2508,23 +2515,21 @@ function renderArena(root             , view            ) {
   }
   arena.dataset.winner = result?.verdict.winner?.toString() ?? '';
   arena.dataset.critical = String(!!result?.verdict.damage.some(hit => hit.critical));
-  if (result) {
-    const { winner, kind } = result.verdict;
-    event.textContent = winner === null ? verdictLabels[kind] : `${verdictLabels[kind]}・${winner === 0 ? 'あなた' : 'CPU'}の判定勝ち`;
-    const hitText = result.verdict.damage.map(hit =>
-      `${hit.target === 0 ? 'あなた' : 'CPU'} ${hit.resource === 'hp' ? '♥ HP' : '◇ AHP'} −${hit.amount.toFixed(1)}${hit.critical ? '・会心' : ''}`);
-    result.skills.forEach(({ event }, side) => {
-      if (event) hitText.push(`${side === 0 ? 'あなた' : 'CPU'} ${skillEventLabels[event]}`);
-    });
-    if (kind === 'guard' && winner !== null) hitText.unshift(`${other(winner) === 0 ? 'あなた' : 'CPU'}の攻撃は防がれた`);
-    if (winner !== null && result.verdict.points[winner] > 0) {
-      hitText.push(`${winner === 0 ? 'あなた' : 'CPU'} ＋${result.verdict.points[winner]}点`);
-    }
-    detail.textContent = hitText.join('　');
-  } else {
-    event.textContent = '';
-    detail.textContent = '';
+  // 判定文は次に判定が出るまで画面に残す。
+  if (!result || event.dataset.turn === String(result.turn)) return;
+  event.dataset.turn = String(result.turn);
+  const { winner, kind } = result.verdict;
+  event.textContent = winner === null ? verdictLabels[kind] : `${verdictLabels[kind]}・${winner === 0 ? 'あなた' : 'CPU'}の判定勝ち`;
+  const hitText = result.verdict.damage.map(hit =>
+    `${hit.target === 0 ? 'あなた' : 'CPU'} ${hit.resource === 'hp' ? '♥ HP' : '◇ AHP'} −${hit.amount.toFixed(1)}${hit.critical ? '・会心' : ''}`);
+  result.skills.forEach(({ event }, side) => {
+    if (event) hitText.push(`${side === 0 ? 'あなた' : 'CPU'} ${skillEventLabels[event]}`);
+  });
+  if (kind === 'guard' && winner !== null) hitText.unshift(`${other(winner) === 0 ? 'あなた' : 'CPU'}の攻撃は防がれた`);
+  if (winner !== null && result.verdict.points[winner] > 0) {
+    hitText.push(`${winner === 0 ? 'あなた' : 'CPU'} ＋${result.verdict.points[winner]}点`);
   }
+  detail.textContent = hitText.join('　');
 }
 
 return {arenaMarkup, verdictLabels, duelPose, renderArena};

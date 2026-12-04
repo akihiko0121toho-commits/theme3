@@ -561,6 +561,8 @@ button.triangle-node{pointer-events:auto}
 #demo-guide h2{margin:0 0 8px;color:var(--accent);font-size:1.25rem}
 #demo-guide p{margin:0 0 16px;font-size:.95rem}
 #demo-guide button{display:block;margin-left:auto}
+#app[data-edition="demo"] .match-triangles{grid-template-rows:auto minmax(0,1fr)}
+.arena-skip{position:absolute;top:8px;right:8px;min-height:36px;padding:4px 8px;font-size:.76rem;pointer-events:auto}
 #app[data-edition="demo"] #tendencies>small{display:none}
 #app[data-edition="demo"] .arena .triangle-node:focus-visible,
 #app[data-edition="demo"] .arena .command-row button:focus-visible{outline-style:dashed}

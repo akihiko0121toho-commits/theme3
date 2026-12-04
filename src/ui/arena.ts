@@ -13,7 +13,7 @@ export function arenaMarkup(controls = '') {
     <div class="impact" aria-hidden="true"></div>
     <div class="point-pop point-0" aria-hidden="true"></div><div class="point-pop point-1" aria-hidden="true"></div>
     ${controls}
-    <div class="arena-caption"><p id="arena-event"></p><small id="arena-detail"></small></div>
+    <div class="arena-caption" role="status"><p id="arena-event"></p><small id="arena-detail"></small></div>
   </div>`;
 }
 
@@ -80,21 +80,19 @@ export function renderArena(root: HTMLElement, view: BattleView) {
   }
   arena.dataset.winner = result?.verdict.winner?.toString() ?? '';
   arena.dataset.critical = String(!!result?.verdict.damage.some(hit => hit.critical));
-  if (result) {
-    const { winner, kind } = result.verdict;
-    event.textContent = winner === null ? verdictLabels[kind] : `${verdictLabels[kind]}・${winner === 0 ? 'あなた' : 'CPU'}の判定勝ち`;
-    const hitText = result.verdict.damage.map(hit =>
-      `${hit.target === 0 ? 'あなた' : 'CPU'} ${hit.resource === 'hp' ? '♥ HP' : '◇ AHP'} −${hit.amount.toFixed(1)}${hit.critical ? '・会心' : ''}`);
-    result.skills.forEach(({ event }, side) => {
-      if (event) hitText.push(`${side === 0 ? 'あなた' : 'CPU'} ${skillEventLabels[event]}`);
-    });
-    if (kind === 'guard' && winner !== null) hitText.unshift(`${other(winner) === 0 ? 'あなた' : 'CPU'}の攻撃は防がれた`);
-    if (winner !== null && result.verdict.points[winner] > 0) {
-      hitText.push(`${winner === 0 ? 'あなた' : 'CPU'} ＋${result.verdict.points[winner]}点`);
-    }
-    detail.textContent = hitText.join('　');
-  } else {
-    event.textContent = '';
-    detail.textContent = '';
+  // 判定文は次に判定が出るまで画面に残す。
+  if (!result || event.dataset.turn === String(result.turn)) return;
+  event.dataset.turn = String(result.turn);
+  const { winner, kind } = result.verdict;
+  event.textContent = winner === null ? verdictLabels[kind] : `${verdictLabels[kind]}・${winner === 0 ? 'あなた' : 'CPU'}の判定勝ち`;
+  const hitText = result.verdict.damage.map(hit =>
+    `${hit.target === 0 ? 'あなた' : 'CPU'} ${hit.resource === 'hp' ? '♥ HP' : '◇ AHP'} −${hit.amount.toFixed(1)}${hit.critical ? '・会心' : ''}`);
+  result.skills.forEach(({ event }, side) => {
+    if (event) hitText.push(`${side === 0 ? 'あなた' : 'CPU'} ${skillEventLabels[event]}`);
+  });
+  if (kind === 'guard' && winner !== null) hitText.unshift(`${other(winner) === 0 ? 'あなた' : 'CPU'}の攻撃は防がれた`);
+  if (winner !== null && result.verdict.points[winner] > 0) {
+    hitText.push(`${winner === 0 ? 'あなた' : 'CPU'} ＋${result.verdict.points[winner]}点`);
   }
+  detail.textContent = hitText.join('　');
 }

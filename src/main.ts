@@ -232,16 +232,17 @@ function setup() {
       <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
       ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
       ${triangle ? '' : arenaMarkup()}
-      <section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
-        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span>${demo ? '' : '<time id="remaining"></time>'}
+      ${demo ? '' : `<section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
+        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span><time id="remaining"></time>
           ${triangle && battle.pace === 'normal' ? '<button type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}</div>
         <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
         ${triangle ? '' : `<div class="command-row">${commandButtons(false)}${decisionButtons()}</div><p id="history"></p>`}
-      </section>
+      </section>`}
       ${triangle ? arenaMarkup(`<div class="arena-controls" aria-label="戦闘操作">
         ${triangleMarkup(0, view, label, attackPadLabel)}${triangleMarkup(1, view, label, attackPadLabel)}
         <div class="command-row arena-defense" role="group" aria-label="足元の防御コマンド">${commandButtons(true)}</div>
         <div class="command-row arena-decisions" role="group" aria-label="スキルと決定">${decisionButtons()}</div>
+        ${demo ? '<button class="arena-skip" type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}
         <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
       </div>`) : ''}
       ${demo ? `<dialog id="demo-guide" aria-labelledby="demo-guide-title" aria-describedby="demo-guide-text">
@@ -287,9 +288,11 @@ function setup() {
     const remaining = app.querySelector('#remaining');
     if (remaining) remaining.textContent = timed ? `${(Math.ceil(view.remaining / 100) / 10).toFixed(1)} 秒`
       : view.expired ? '期限到達' : animating || view.phase === 'effect' ? '' : '無制限';
-    const countdown = $<HTMLProgressElement>('#countdown');
-    countdown.hidden = !timed;
-    if (timed) countdown.value = view.remaining / Math.max(1, view.inputWindow);
+    const countdown = app.querySelector<HTMLProgressElement>('#countdown');
+    if (countdown) {
+      countdown.hidden = !timed;
+      if (timed) countdown.value = view.remaining / Math.max(1, view.inputWindow);
+    }
     const skip = app.querySelector<HTMLButtonElement>('[data-action="skip"]');
     if (skip) skip.hidden = !animating;
     const step = view.phase === 'reasoning' ? Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs) : -1;
@@ -309,17 +312,19 @@ function setup() {
       if (text) text.textContent = `${side === 0 ? 'あなた' : 'CPU'}の宣言　${declaration ? names[declaration]
         : view.pace === 'normal' && view.confirmed[side] ? '確定・待機' : '受付中'}`;
     });
-    const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
-    $('#phase').textContent = phaseLabels[view.phase];
-    $('#lock').textContent = view.phase === 'execution' && view.skills[0].forcedRotation
-      ? '展開の最終ターン・五行転回を自動確定'
-      : view.phase === 'effect' && view.result
-      ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
-      : view.phase === 'reasoning' ? '仮の読み合い'
-      : animating ? '双方の宣言を公開'
-      : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
-        : view.expired ? '手を選んで決定してください' : '手を選んで決定')
-      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
+    if (!demo) {
+      const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
+      $('#phase').textContent = phaseLabels[view.phase];
+      $('#lock').textContent = view.phase === 'execution' && view.skills[0].forcedRotation
+        ? '展開の最終ターン・五行転回を自動確定'
+        : view.phase === 'effect' && view.result
+        ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
+        : view.phase === 'reasoning' ? '仮の読み合い'
+        : animating ? '双方の宣言を公開'
+        : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
+          : view.expired ? '手を選んで決定してください' : '手を選んで決定')
+        : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
+    }
     for (const button of app.querySelectorAll<HTMLButtonElement>('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
       const attackBlocked = view.phase === 'execution' && !view.stamina[0].attackAllowed && isAttack(button.dataset.command as Command);
