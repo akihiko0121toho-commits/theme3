@@ -42,7 +42,7 @@ function setup() {
   let lastRender = '';
   let padMessage = '';
   let notice = '';
-  let tutorialDone = false;
+  let guideStep: keyof typeof demoGuide | 'done' = 'declaration';
   type MatchMode = 'versus' | 'training';
   let mode: MatchMode = 'versus';
   const cpuByMode: Record<MatchMode, Cpu['kind']> = { versus: 'weighted', training: 'fixed' };
@@ -233,7 +233,7 @@ function setup() {
       ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
       ${triangle ? '' : arenaMarkup()}
       <section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
-        <div class="phase-info"><strong id="phase"></strong>${demo ? '<span id="guide-label" hidden>操作ガイド</span>' : ''}<span id="lock" aria-live="polite"></span>${demo ? '' : '<time id="remaining"></time>'}
+        <div class="phase-info"><strong id="phase"></strong><span id="lock" aria-live="polite"></span>${demo ? '' : '<time id="remaining"></time>'}
           ${triangle && battle.pace === 'normal' ? '<button type="button" data-action="skip" hidden>演出をスキップ</button>' : ''}</div>
         <progress id="countdown" max="1" value="1" aria-label="受付残り時間"></progress>
         ${triangle ? '' : `<div class="command-row">${commandButtons(false)}${decisionButtons()}</div><p id="history"></p>`}
@@ -244,10 +244,15 @@ function setup() {
         <div class="command-row arena-decisions" role="group" aria-label="スキルと決定">${decisionButtons()}</div>
         <aside id="tendencies" aria-label="CPUの行動傾向"></aside>
       </div>`) : ''}
+      ${demo ? `<dialog id="demo-guide" aria-labelledby="demo-guide-title" aria-describedby="demo-guide-text">
+        <h2 id="demo-guide-title"></h2><p id="demo-guide-text"></p>
+        <button class="primary" data-action="continue-guide" type="button" autofocus></button>
+      </dialog>` : ''}
       <dialog id="pause-dialog"><h2>一時停止</h2><div class="actions">
       <button class="primary" data-action="resume" type="button" autofocus>再開</button>
       ${demo ? '<button data-action="restart-demo" type="button">はじめから</button>' : '<button data-action="interrupt" type="button">中断して設定へ</button>'}</div></dialog></section>`);
     $('#pause-dialog').addEventListener('cancel', event => event.preventDefault());
+    app.querySelector('#demo-guide')?.addEventListener('cancel', event => event.preventDefault());
     const meterDuration = options.reducedMotion ? 0 : parameters.damageMeterDurationMs;
     damageMeters = view.fighters.map((fighter, side) => ({
       hp: new DamageMeter($<HTMLMeterElement>(`#hp-${side}`), view.maxHP, fighter.hp, meterDuration),
@@ -306,13 +311,7 @@ function setup() {
     });
     const phaseLabels = { declaration: '宣言', reveal: '同時公開', reasoning: '択の展開', execution: '実行', effect: '判定', result: '終了' };
     $('#phase').textContent = phaseLabels[view.phase];
-    if (demo && view.completedTurns > 0) tutorialDone = true;
-    const guide = demo && !tutorialDone && view.turn === 1 ? demoGuide(view) : null;
-    if (demo) {
-      $('#guide-label').hidden = !guide;
-      app.dataset.guide = guide?.focus ?? '';
-    }
-    $('#lock').textContent = guide?.text ?? (view.phase === 'execution' && view.skills[0].forcedRotation
+    $('#lock').textContent = view.phase === 'execution' && view.skills[0].forcedRotation
       ? '展開の最終ターン・五行転回を自動確定'
       : view.phase === 'effect' && view.result
       ? view.result.executions.map((move, side) => `${side === 0 ? 'あなた' : 'CPU'} ${move ? names[move.command] : '未確定'}`).join('　｜　')
@@ -320,7 +319,7 @@ function setup() {
       : animating ? '双方の宣言を公開'
       : view.pace === 'normal' ? (view.inputLocked ? 'CPUの確定を待っています'
         : view.expired ? '手を選んで決定してください' : '手を選んで決定')
-      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定');
+      : view.picked.some(Boolean) ? (view.picked[0] ? 'あなたが先に確定' : 'CPUが先に確定') : '手を選んで決定';
     for (const button of app.querySelectorAll<HTMLButtonElement>('[data-command]')) {
       button.setAttribute('aria-pressed', String(button.dataset.command === view.selection));
       const attackBlocked = view.phase === 'execution' && !view.stamina[0].attackAllowed && isAttack(button.dataset.command as Command);
@@ -346,7 +345,29 @@ function setup() {
       }
     }
     renderArena(app, view);
+    showGuide(view);
     return metersAnimating;
+  }
+
+  function showGuide(view: BattleView) {
+    if (!demo || view.turn !== 1 || view.phase !== guideStep) return;
+    const dialog = $<HTMLDialogElement>('#demo-guide');
+    if (dialog.open) return;
+    const step = demoGuide[guideStep];
+    $('#demo-guide-title').textContent = step.title;
+    $('#demo-guide-text').textContent = step.text;
+    $('[data-action="continue-guide"]').textContent = step.button;
+    controls.resetQueue();
+    dialog.showModal();
+  }
+
+  function closeGuide() {
+    const dialog = app.querySelector<HTMLDialogElement>('#demo-guide[open]');
+    if (!dialog) return;
+    guideStep = guideStep === 'declaration' ? 'execution' : 'done';
+    controls.resetQueue();
+    frameTime = performance.now();
+    dialog.close();
   }
 
   function result() {
@@ -355,10 +376,6 @@ function setup() {
     const { winner, reasons } = log.outcome!;
     const ending = winner === 0 ? 'あなたの勝利' : winner === 1 ? 'CPUの勝利' : '引き分け';
     const final = battle.view.fighters;
-    if (demo) {
-      tutorialDone = true;
-      app.dataset.guide = '';
-    }
     shell(`<section class="menu result"><p class="result-reason">${reasons.join('・')}</p><h1>${ending}</h1>
       <div class="result-stats"><div><span>ターン数</span><strong>${log.turns.length}</strong></div>
       <div><span>試合時間</span><strong>${(log.activeTimeMs / 1000).toFixed(1)} 秒</strong></div>
@@ -371,7 +388,7 @@ function setup() {
   }
 
   function setPaused(next: boolean) {
-    if (!playActive() || paused === next) return;
+    if (!playActive() || paused === next || app.querySelector('#demo-guide[open]')) return;
     paused = next;
     controls.resetQueue();
     frameTime = performance.now();
@@ -402,6 +419,7 @@ function setup() {
       case 'settings': settings(); break;
       case 'rematch': if (demo) startDemo(); else if (lastOptions) start(lastOptions); break;
       case 'restart-demo': startDemo(); break;
+      case 'continue-guide': closeGuide(); break;
       case 'skill': if (!paused) controls.press('SKILL'); break;
       case 'confirm': if (!paused) controls.press('CONFIRM'); break;
       case 'skip': if (!paused && battle) {
@@ -421,7 +439,9 @@ function setup() {
     const wasPaused = paused;
     controls.poll(playActive(), paused, battle?.triangleUI ? triangleDisplay.attackOrder(0) : defaultAttackOrder);
     if (app.dataset.hints !== controls.hintDevice) app.dataset.hints = controls.hintDevice;
-    if (battle && !paused) {
+    if (demo && app.querySelector('#demo-guide[open]')) {
+      if (controls.consume().confirm) closeGuide();
+    } else if (battle && !paused) {
       if (!wasPaused) gameTime += elapsed;
       const input = controls.consume();
       if (battle.view.phase !== 'result') battle.advance(gameTime, input);
