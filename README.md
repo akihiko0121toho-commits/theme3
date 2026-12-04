@@ -10,6 +10,16 @@
 
 提出用の単体HTMLは `node scripts/build-playtest.mjs --demo` で生成します。開発版の操作と設定は以下を参照してください。
 
+### GitHub Pages での公開
+
+公開用ビルドは Node.js 24 で実行します。`npm ci`、`npm test`、`npm run build:pages` を順に実行すると、提出用試遊版が `dist/pages/` に出力されます。`npm run preview -- --mode pages` を実行し、ターミナルに表示される `/theme3/` 付きの URL で対戦画面が直接開くことを確認できます。
+
+1. GitHub の `theme3` リポジトリで **Settings → Pages → Build and deployment → Source → GitHub Actions** を選びます。
+2. 公開設定を `main` にコミットして push します。手動で再実行するときは **Actions → Deploy demo to GitHub Pages → Run workflow** で `main` を選びます。
+3. デプロイ成功後、**Settings → Pages → Visit site** を開きます。標準の公開先は <https://akihiko0121toho-commits.github.io/theme3/> です。実際に対戦画面が開くことを確認してから、ポートフォリオの試遊ボタンにその URL を設定します。
+
+ワークフローは `dist/pages/` のみを配信します。リポジトリの公開範囲とコミット履歴の公開範囲は、GitHub 側で確認してください。
+
 ## 起動と操作
 
 - すぐ試す場合は `tenshin-ranman-playtest.html` をブラウザで開きます。サーバーや依存パッケージは不要です。
