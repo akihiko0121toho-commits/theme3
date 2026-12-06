@@ -9,7 +9,7 @@ export const parameters = {
   // ===== 試合ルール・時間 =====
   rules: {
     targetBattleSeconds: 30, // 目標秒数。評価用の表示・記録に使う
-    standardMaxTurns: 10, // 確定。標準のターン上限
+    standardMaxTurns: 10, // 標準のターン上限
     koMaxTurns: null as number | null, // 暫定。nullは無制限。数値の上限に達すると引き分け
     koWeaponBreakEndsMatch: true, // 暫定。KO系でAHP0を敗北にする
     pointsPerWin: 1, // 暫定。判定勝利で得る点数
@@ -48,7 +48,7 @@ export const parameters = {
     rotation: 'left' as 'left' | 'right', // 仮。拡旋の回転属性
     maxStamina: 100, // 仮。初期・最大スタミナ。消費20なら連続攻撃5回で0
     maxHP: 100, // 暫定。初期・最大HP。増やすとKOしにくい
-    multipliers: { ATT: 2.0, FNT: 1, CNT: 0.8 } satisfies Record<Attack, number>, // 仮。攻撃・虚撃・反撃のHPダメージ倍率。大きいほど同条件のHPダメージが増える
+    multipliers: { ATT: 1.25, FNT: 1, CNT: 0.75 } satisfies Record<Attack, number>, // 仮。攻撃・虚撃・反撃のHPダメージ倍率。大きいほど同条件のHPダメージが増える
     criticalRate: 0.20, // 暫定。ダメージイベントごとの会心確率
   },
   weapon: {
