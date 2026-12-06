@@ -41,10 +41,10 @@ export function validateParameters(p: Parameters): string[] {
   for (const [key, value] of Object.entries(p.normal)) {
     if (value !== null) finite(`normal.${key}（通常戦闘の受付時間）`, value, 0);
   }
-  for (const key of ['rotationDurationMs', 'declarationHighlightMs', 'reasoningStepMs', 'highlightFadeMs'] as const) {
+  for (const key of ['rotationDurationMs', 'rouletteDurationMs', 'phaseBannerMs', 'declarationHighlightMs', 'reasoningStepMs', 'highlightFadeMs'] as const) {
     finite(`thinkingUI.${key}（思考演出時間）`, p.thinkingUI[key], 0);
   }
-  for (const key of ['enabled', 'reasoningEnabled', 'showMultiplierRank', 'showDeclarationMatchRate', 'showCommandUsageRate', 'resetRotationEachTurn', 'showOpponentInputHints'] as const) {
+  for (const key of ['enabled', 'rouletteEnabled', 'reasoningEnabled', 'showMultiplierRank', 'showDeclarationMatchRate', 'showCommandUsageRate', 'resetRotationEachTurn', 'showOpponentInputHints'] as const) {
     check(`thinkingUI.${key}`, typeof p.thinkingUI[key] === 'boolean', 'trueかfalse');
   }
   if (p.thinkingUI.historyWindowTurns !== null) count('thinkingUI.historyWindowTurns（集計期間）', p.thinkingUI.historyWindowTurns, 1);

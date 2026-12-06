@@ -55,12 +55,13 @@ export function renderStamina(root: HTMLElement, view: BattleView, side: number)
 
 export function triangleMarkup(side: Side, view: BattleView, keyLabel: (command: Attack) => string, padLabel = keyLabel) {
   const ranks = multiplierRanks(view.multipliers);
-  const edge = (name: string) => `<i class="triangle-edge edge-${name}"></i>`;
+  const edges = attacks.map((command, index) => `<i class="triangle-edge edge-${['left', 'base', 'right'][index]}" data-from="${command}" data-to="${beats[command]}"></i>`).join('');
   const name = side === 0 ? 'あなた' : 'CPU';
   return `<section class="triangle-side team-${side}" data-side="${side}" aria-label="${name}のコマンド">
     <div class="triangle-heading"><strong>${name}</strong><span class="triangle-status"></span></div>
     <div class="triangle" style="--rotation-ms:${view.thinkingUI.rotationDurationMs}ms">
-      <div class="triangle-edges" aria-hidden="true">${edge('left')}${edge('base')}${edge('right')}</div>
+      <div class="triangle-edges" aria-hidden="true">${edges}</div>
+      <span class="stamina-popup" hidden>スタミナ切れ</span>
       ${attacks.map(command => {
         const tag = side === 0 ? 'button' : 'div';
         const input = side === 0 ? `type="button" data-command="${command}" aria-pressed="false"` : '';
@@ -80,6 +81,7 @@ export function triangleMarkup(side: Side, view: BattleView, keyLabel: (command:
 export class TriangleDisplay {
   private readonly rotation: [number, number] = [0, 0];
   private readonly top: [Attack, Attack] = ['ATT', 'ATT'];
+  private readonly spun: [boolean, boolean] = [false, false];
   private turn = 0;
 
   attackOrder(side: Side) {
@@ -91,28 +93,42 @@ export class TriangleDisplay {
     this.turn = view.turn;
     for (const side of [0, 1] as const) {
       const panel = root.querySelector<HTMLElement>(`[data-side="${side}"]`)!;
+      const triangle = panel.querySelector<HTMLElement>('.triangle')!;
       const declaration = view.declarations[side];
       const top = declaration && isAttack(declaration) ? declaration : null;
-      if (top || (newTurn && view.thinkingUI.resetRotationEachTurn)) {
-        this.top[side] = top ?? 'ATT';
+      if (newTurn) this.spun[side] = false;
+      const roulette = view.thinkingUI.rouletteEnabled && view.revealRotating;
+      const spinning = roulette && !this.spun[side];
+      if (spinning || top || (newTurn && view.thinkingUI.resetRotationEachTurn)) {
+        this.top[side] = top ?? (spinning ? this.top[side] : 'ATT');
         const target = attacks.indexOf(this.top[side]) * 120;
-        const delta = ((target - this.rotation[side] + 180) % 360 + 360) % 360 - 180;
-        this.rotation[side] += delta;
+        const forward = ((target - this.rotation[side]) % 360 + 360) % 360;
+        this.rotation[side] += spinning ? 3 * 360 + forward : forward >= 180 ? forward - 360 : forward;
+        if (spinning) this.spun[side] = true;
       }
-      panel.querySelector('.triangle-status')!.textContent = declaration
-        ? `宣言 ${names[declaration]}`
+      triangle.dataset.rotation = roulette ? 'roulette' : view.revealRotating || view.pace === 'fast' ? 'short' : 'settled';
+      triangle.style.setProperty('--rotation-ms', `${roulette ? view.thinkingUI.rouletteDurationMs : view.thinkingUI.rotationDurationMs}ms`);
+      const shown = view.revealRotating ? null : declaration;
+      panel.querySelector('.triangle-status')!.textContent = view.revealRotating ? '宣言公開'
+        : shown ? `宣言 ${names[shown]}`
         : view.pace === 'normal' && view.confirmed[side] ? '確定・待機' : '受付中';
       const defense = panel.querySelector<HTMLElement>('.defense-declaration')!;
-      defense.hidden = !declaration || !!top;
-      defense.textContent = !defense.hidden && declaration ? `◈ ${names[declaration]}の宣言` : '';
-      const step = side === 1 && top && view.phase === 'reasoning'
+      defense.hidden = !shown || !!top;
+      defense.textContent = !defense.hidden && shown ? `◈ ${names[shown]}の宣言` : '';
+      const blocked = view.phase === 'execution' && !view.stamina[side].attackAllowed;
+      triangle.querySelector<HTMLElement>('.stamina-popup')!.hidden = !blocked;
+      const step = top && view.phase === 'reasoning'
         ? Math.min(3, Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs)) : -1;
       const lit = top && step >= 0 ? reasoningOrder(top)[Math.min(step, 2)] : null;
       const chain = panel.querySelector<HTMLElement>('.triangle-edges')!;
       chain.dataset.step = String(step);
+      chain.style.setProperty('--angle', `${this.rotation[side]}deg`);
       chain.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
       chain.style.setProperty('--step-ms', `${view.thinkingUI.reasoningStepMs}ms`);
       panel.style.setProperty('--fade-ms', `${view.thinkingUI.highlightFadeMs}ms`);
+      for (const edge of chain.querySelectorAll<HTMLElement>('.triangle-edge')) {
+        edge.dataset.trace = String(edge.dataset.from === lit);
+      }
       const order = this.attackOrder(side);
       for (const [index, command] of attacks.entries()) {
         const orbit = panel.querySelector<HTMLElement>(`[data-orbit="${command}"]`)!;
@@ -122,12 +138,11 @@ export class TriangleDisplay {
         const node = orbit.querySelector<HTMLElement>('.triangle-node')!;
         const hint = node.querySelector('.hint-pad');
         if (hint) hint.textContent = directionLabel(order.indexOf(command));
-        node.classList.toggle('declared', command === declaration);
-        const blocked = (side === 1 || view.phase !== 'declaration') && !view.stamina[side].attackAllowed;
+        node.classList.toggle('declared', command === shown);
         node.classList.toggle('attack-blocked', blocked);
         node.setAttribute('aria-label', `${names[command]} ${formatMultiplier(view.multipliers[command])}${blocked ? '・攻撃実行不可' : ''}`);
         node.dataset.glow = command === lit ? (step === 1 ? 'cpu' : 'player')
-          : view.phase === 'reveal' && command === top ? (side === 1 ? 'cpu' : 'player') : '';
+          : view.phase === 'reveal' && !view.revealRotating && command === top ? (side === 1 ? 'cpu' : 'player') : '';
         node.classList.toggle('fading', step === 3);
       }
     }

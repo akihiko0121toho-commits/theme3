@@ -49,6 +49,7 @@ export class Battle {
   private declarationsCompletedAt: number | null = null;
   private executionDeadline = Infinity;
   private executionStarted: number | null = null;
+  private rotationUntil = 0;
   private revealUntil = 0;
   private animationUntil = 0;
   private normalExpired = false;
@@ -56,6 +57,7 @@ export class Battle {
   readonly pace: Pace;
   readonly triangleUI: boolean;
   readonly multiplierDifference: boolean;
+  private hitStopUntil = 0;
   private effectDeadline: number | null = null;
   private selection: Command | null = null;
   private declarations: Pair<Submission | null> = [null, null];
@@ -112,6 +114,11 @@ export class Battle {
     return limit === null ? Infinity : (declaration ? this.started : this.executionStarted!) + limit;
   }
 
+  private get rouletteEnabled() {
+    return this.pace === 'normal' && !this.options.reducedMotion && this.config.thinkingUI.rouletteEnabled
+      && this.config.thinkingUI.rouletteDurationMs > 0;
+  }
+
   get view() {
     const last = this.turns.at(-1);
     const phase = this.phase;
@@ -141,6 +148,9 @@ export class Battle {
       deploymentTurns: this.config.skills.deploymentTurns,
       playerCharging: phase === 'execution' && this.executions[0]?.command === 'DEP',
       resultEffects: { ...this.config.resultEffects },
+      reducedMotion: Boolean(this.options.reducedMotion),
+      hitStop: phase === 'effect' && this.now < this.hitStopUntil,
+      revealRotating: phase === 'reveal' && this.now < this.rotationUntil,
       staminaSettings: { enabled: this.config.stamina.enabled, chainEnabled: this.config.stamina.chainEnabled,
         max: this.config.character.maxStamina, attackCost: this.config.stamina.attackCost },
       selection: this.selection, maxHP: this.config.character.maxHP, maxAHP: this.config.weapon.maxAHP,
@@ -150,6 +160,7 @@ export class Battle {
       expired: normal && this.normalExpired,
       pace: this.pace, multipliers: { ...this.config.character.multipliers },
       thinkingUI: { ...this.config.thinkingUI,
+        rouletteEnabled: this.rouletteEnabled,
         rotationDurationMs: this.options.reducedMotion ? 0 : this.config.thinkingUI.rotationDurationMs },
       reasoningElapsed: Math.max(0, this.now - this.revealUntil),
       completedTurns: this.completedTurnCount,
@@ -321,10 +332,12 @@ export class Battle {
       }
       const ui = this.config.thinkingUI;
       const animate = this.triangleUI && !this.options.reducedMotion;
-      const rotates = submissions.some(move => move && isAttack(move.command));
-      const hasChain = animate && ui.reasoningEnabled && ui.reasoningStepMs > 0 && isAttack(submissions[1].command);
+      const attacksDeclared = submissions.some(move => move && isAttack(move.command));
+      const hasChain = animate && ui.reasoningEnabled && ui.reasoningStepMs > 0 && attacksDeclared;
+      const rotationMs = !animate ? 0 : this.rouletteEnabled ? ui.rouletteDurationMs : attacksDeclared ? ui.rotationDurationMs : 0;
       this.declarationsCompletedAt = completedAt;
-      this.revealUntil = completedAt + (animate ? (rotates ? ui.rotationDurationMs : 0) + ui.declarationHighlightMs : 0);
+      this.rotationUntil = completedAt + rotationMs;
+      this.revealUntil = this.rotationUntil + (animate ? ui.declarationHighlightMs : 0);
       this.animationUntil = this.revealUntil + (hasChain ? ui.reasoningStepMs * 3 + ui.highlightFadeMs : 0);
       this.normalExpired = false;
     }
@@ -430,10 +443,15 @@ export class Battle {
     const executionStart = this.executionStarted ?? Math.min(player.at, cpu.at);
     const [left, right] = this.executions;
     if (verdict.kind === 'timeout') this.deadlineReached.execution[left ? 1 : 0] = true;
+    const fx = this.config.resultEffects;
+    const hitStopMs = fx.enabled && !this.options.reducedMotion && verdict.damage.some(hit => hit.critical && hit.amount > 0)
+      ? fx.criticalHitStopMs : 0;
+    const effectMs = this.config.rules.effectDurationMs + hitStopMs;
+    this.hitStopUntil = at + hitStopMs;
     this.turns.push({
       turn: this.turn, declarations: [player, cpu], executions: this.executions, verdict, fighters: this.fighters,
       durationMs: { declaration: declarationEnd - this.started, execution: at - executionStart,
-        thinking: normal ? executionStart - declarationEnd : 0, effect: this.config.rules.effectDurationMs },
+        thinking: normal ? executionStart - declarationEnd : 0, effect: effectMs },
       inputMs: { declaration: [player.at - this.started, cpu.at - this.started],
         execution: [left ? left.at - (this.executionStarted ?? player.at) : null,
           right ? right.at - (this.executionStarted ?? cpu.at) : null] },
@@ -445,7 +463,7 @@ export class Battle {
       changes: [0, 1].map(side => ({ hp: this.fighters[side].hp - before[side].hp,
         ahp: this.fighters[side].ahp - before[side].ahp, points: this.fighters[side].points - before[side].points })) as Pair<Fighter>,
     });
-    this.effectDeadline = at + this.config.rules.effectDurationMs;
+    this.effectDeadline = at + effectMs;
   }
 
   private finishEffect() {

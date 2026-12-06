@@ -19,9 +19,13 @@ const cfg = () => {
   const p = structuredClone(parameters);
   // 判定の期待値を試遊版のバランス調整から独立させる。
   p.stamina.enabled = false;
+  p.stamina.attackCost = 20;
   p.stamina.chainEnabled = false;
   p.stamina.defenseRecovery = 25;
   p.thinkingUI.declarationHighlightMs = 250;
+  p.thinkingUI.reasoningStepMs = 350;
+  p.thinkingUI.rouletteEnabled = false;
+  p.resultEffects.criticalHitStopMs = 0;
   p.character.multipliers = { ATT: 1, FNT: 1, CNT: 1 };
   p.character.criticalRate = 0.10;
   p.weapon.baseAttack = 20;
@@ -311,6 +315,55 @@ test('通常は同時公開・双方確定を待ち、スキップと連打で�
   battle.advance(2900);
   assert.equal(battle.completedTurns.length, 1);
   assert.equal(battle.view.turn, 2);
+});
+
+test('ルーレットは双方の防御宣言でも待機し、スキップ・モーション軽減ではすぐ実行に進む', () => {
+  const p = cfg();
+  p.thinkingUI.rouletteEnabled = true;
+  const options = { ...normal, cpu: { kind: 'fixed', declaration: 'GRD', execution: 'GRD' } } as const;
+  const battle = new Battle(p, options);
+  battle.advance(1, { selection: 'GRD', confirm: true });
+  battle.advance(800 + p.thinkingUI.rouletteDurationMs - 1);
+  assert.equal(battle.view.revealRotating, true);
+  battle.advance(800 + p.thinkingUI.rouletteDurationMs);
+  assert.equal(battle.view.revealRotating, false);
+  assert.equal(battle.view.phase, 'reveal');
+  battle.advance(800 + p.thinkingUI.rouletteDurationMs + p.thinkingUI.declarationHighlightMs);
+  assert.equal(battle.view.phase, 'execution');
+
+  const skipped = new Battle(p, options);
+  skipped.advance(1, { selection: 'GRD', confirm: true });
+  skipped.advance(800);
+  skipped.advance(900, { skip: true });
+  assert.equal(skipped.view.revealRotating, false);
+  assert.equal(skipped.view.phase, 'execution');
+
+  const reduced = new Battle(p, { ...options, reducedMotion: true });
+  reduced.advance(1, { selection: 'GRD', confirm: true });
+  reduced.advance(800);
+  assert.equal(reduced.view.revealRotating, false);
+  assert.equal(reduced.view.phase, 'execution');
+});
+
+test('会心ではヒットストップの分だけ判定時間を延長し、モーション軽減時は通常の時間で進む', () => {
+  const p = cfg();
+  p.character.criticalRate = 1;
+  p.resultEffects.criticalHitStopMs = 100;
+  for (const reducedMotion of [false, true]) {
+    const battle = new Battle(p, { ...normal, triangleUI: false, reducedMotion });
+    battle.advance(1, { selection: 'CNT', confirm: true });
+    battle.advance(800);
+    battle.advance(801, { selection: 'CNT', confirm: true });
+    battle.advance(1600);
+    assert.equal(battle.view.result?.verdict.damage[0]?.critical, true);
+    assert.equal(battle.view.hitStop, !reducedMotion);
+    const duration = p.rules.effectDurationMs + (reducedMotion ? 0 : 100);
+    assert.equal(battle.view.result?.durationMs.effect, duration);
+    battle.advance(1700);
+    assert.equal(battle.view.hitStop, false);
+    battle.advance(1600 + duration);
+    assert.equal(battle.view.turn, 2);
+  }
 });
 
 test('CPUが先に確定しても通常では宣言・実行は伏せられ、先手順で結果が変わらない', () => {

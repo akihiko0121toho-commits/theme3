@@ -13,6 +13,7 @@ export function arenaMarkup(controls = '') {
     <div class="impact" aria-hidden="true"></div>
     <div class="point-pop point-0" aria-hidden="true"></div><div class="point-pop point-1" aria-hidden="true"></div>
     ${controls}
+    <div class="phase-banner" role="status" hidden></div>
     <div class="arena-caption" role="status"><p id="arena-event"></p><small id="arena-detail"></small></div>
   </div>`;
 }
@@ -50,6 +51,11 @@ export function renderArena(root: HTMLElement, view: BattleView) {
   const fx = view.resultEffects;
   const visual = fx.enabled && view.phase === 'effect' ? result?.verdict : null;
   arena.dataset.effect = visual?.kind ?? '';
+  arena.dataset.hitStop = String(view.hitStop);
+  arena.dataset.flash = String(Boolean(!view.reducedMotion && fx.criticalFlashMs > 0
+    && visual?.damage.some(hit => hit.critical && hit.amount > 0)));
+  root.style.setProperty('--critical-flash-ms', `${fx.criticalFlashMs}ms`);
+  arena.style.setProperty('--damage-blink-ms', `${fx.damageBlinkMs}ms`);
   arena.dataset.resource = visual?.damage[0]?.resource ?? '';
   arena.style.setProperty('--recoil-px', `${fx.hitRecoilPx}px`);
   arena.style.setProperty('--recoil-deg', `${fx.hitRecoilDeg}deg`);
@@ -69,6 +75,7 @@ export function renderArena(root: HTMLElement, view: BattleView) {
     actor.dataset.charging = String(charging);
     actor.dataset.deployed = String(turn !== null);
     actor.dataset.pose = visual ? duelPose(visual, side) : '';
+    actor.dataset.damaged = visual?.damage.find(hit => hit.target === side && hit.amount > 0)?.resource ?? '';
     const badge = arena.querySelector<HTMLElement>(`.deployment-${side}`)!;
     badge.hidden = !charging && turn === null;
     badge.textContent = charging ? '蓄力' : turn === null ? '' : `${turn}/${view.deploymentTurns}`;

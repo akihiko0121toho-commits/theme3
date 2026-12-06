@@ -29,9 +29,12 @@ export const parameters = {
   thinkingUI: {
     enabled: true, // 仮。通常戦闘で三角形UIを初期表示する
     rotationDurationMs: 300, // 仮。回転時間（ms）。増やすとゆっくり回る
+    rouletteEnabled: true, // 通常戦闘の宣言公開で3周してから止める。falseで短い回転
+    rouletteDurationMs: 1500, // ルーレットの回転時間（ms）。大きくするとゆっくり回る
+    phaseBannerMs: 800, // 宣言・実行の開始表示時間（ms）。0で非表示
     declarationHighlightMs: 500, // 仮。宣言強調時間（ms）。増やすと長く点灯する
-    reasoningEnabled: true, // 仮。相手側の択展開を有効にする
-    reasoningStepMs: 350, // 仮。各択の強調時間（ms）。増やすと一手ずつ追いやすい
+    reasoningEnabled: true, // 仮。双方の攻撃宣言に対する択の発光を有効にする
+    reasoningStepMs: 700, // 仮。各択の強調時間（ms）。増やすと一手ずつ追いやすい
     highlightFadeMs: 300, // 仮。発光が消えるまでの時間（ms）
     showMultiplierRank: true, // 仮。実倍率の順位をリングで区別する
     showDeclarationMatchRate: true, // 仮。宣言一致率と件数を表示する
@@ -59,7 +62,7 @@ export const parameters = {
   // ===== スタミナ・チェイン =====
   stamina: {
     enabled: true, // 仮。スタミナ消費と攻撃制限を有効にする
-    attackCost: 20, // 仮。攻撃実行1回の消費。最大100で5回連続攻撃できる
+    attackCost: 25, // 仮。攻撃実行1回の消費。最大100で5回連続攻撃できる
     defenseRecovery: 100, // 仮。防御実行1回の回復。増やすと続けて攻撃しやすい
     zeroStaminaLockTurns: 1, // 仮。0に到達した後、攻撃を禁止するターン数
     chainEnabled: true, // 仮。連続攻撃によるダメージ補正を有効にする
@@ -141,6 +144,9 @@ export const parameters = {
     dodgeOffsetPx: 50, // 回避の移動距離（CSS px）
     dodgeEffectMs: 500, // 回避の時間（ms）
     pointDisplayMs: 1000, // 得点表示の時間（ms）
+    damageBlinkMs: 440, // 被弾した人物・剣の点滅時間（ms）
+    criticalHitStopMs: 100, // 会心時に動作を一時停止する時間（ms）。0で停止なし
+    criticalFlashMs: 160, // 会心時の白フラッシュの時間（ms）。0で発光なし
     criticalEffectScale: 3.0, // 会心時のエフェクトの拡大倍率
   },
   // ===== ダメージ表示 =====

@@ -40,6 +40,8 @@ function setup() {
   let renderedTurns = -1;
   let frameTime = performance.now();
   let lastRender = '';
+  let phaseBannerKey = '';
+  let phaseBannerUntil = 0;
   let padMessage = '';
   let notice = '';
   let guideStep: keyof typeof demoGuide | 'done' = 'declaration';
@@ -202,10 +204,22 @@ function setup() {
     });
   }
 
-  function fighter(side: number, name: string) {
+  function meterLine(side: number, resource: 'hp' | 'ahp', label: string, description: string, max: number) {
+    const ticks = Array.from({ length: Math.floor(max / 10) }, (_, index) => {
+      const value = (index + 1) * 10;
+      return `<i class="meter-tick${value % 50 === 0 ? ' major' : ''}${value === max ? ' end' : ''}" style="--tick-position:${value / max * 100}%"></i>`;
+    }).join('');
+    return `<div class="meter-line"><span>${label}</span><div class="meter-track">
+      <meter id="${resource}-${side}" min="0" max="${max}" aria-label="${description}"></meter>
+      <span class="meter-ticks" aria-hidden="true">${ticks}</span>
+      </div><span id="${resource}-num-${side}"></span></div>`;
+  }
+
+  function fighter(side: number, name: string, view: BattleView) {
     return `<section class="fighter-card fighter-${side}"><div class="fighter-name"><strong>${name}</strong><span id="pts-${side}"></span></div>
-        <div class="meter-line"><span>HP</span><meter id="hp-${side}" min="0" aria-label="${name}のHP"></meter><span id="hp-num-${side}"></span></div>
-        <div class="meter-line"><span>AHP</span><meter id="ahp-${side}" min="0" aria-label="${name}の武器耐久"></meter><span id="ahp-num-${side}"></span></div>${staminaMarkup(side)}</section>`;
+      ${meterLine(side, 'hp', 'HP', `${name}のHP`, view.maxHP)}
+      ${meterLine(side, 'ahp', 'AHP', `${name}の武器耐久`, view.maxAHP)}
+      ${staminaMarkup(side)}</section>`;
   }
 
   function startDemo() {
@@ -226,10 +240,12 @@ function setup() {
     gameTime = 0;
     frameTime = performance.now();
     lastRender = '';
+    phaseBannerKey = '';
+    phaseBannerUntil = 0;
     notice = '';
     shell(`<section class="match ${triangle ? 'match-triangles' : ''}">
-      <div class="match-head">${fighter(0, 'あなた')}<div class="turn"><span>ターン</span><strong id="turn"></strong>
-      <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU')}</div>
+      <div class="match-head">${fighter(0, 'あなた', view)}<div class="turn"><span>ターン</span><strong id="turn"></strong>
+      <button data-action="pause" type="button">一時停止 <kbd>${label('PAUSE')}</kbd></button></div>${fighter(1, 'CPU', view)}</div>
       ${triangle ? '' : '<div class="declarations"><span id="declaration-0"></span><span id="declaration-1"></span></div>'}
       ${triangle ? '' : arenaMarkup()}
       ${demo ? '' : `<section class="command-panel" aria-label="${triangle ? '戦闘状況' : '戦闘操作'}">
@@ -249,6 +265,7 @@ function setup() {
         <h2 id="demo-guide-title"></h2><p id="demo-guide-text"></p>
         <button class="primary" data-action="continue-guide" type="button" autofocus></button>
       </dialog>` : ''}
+      <div class="critical-flash" aria-hidden="true"></div>
       <dialog id="pause-dialog"><h2>一時停止</h2><div class="actions">
       <button class="primary" data-action="resume" type="button" autofocus>再開</button>
       ${demo ? '<button data-action="restart-demo" type="button">はじめから</button>' : '<button data-action="interrupt" type="button">中断して設定へ</button>'}</div></dialog></section>`);
@@ -277,12 +294,14 @@ function setup() {
 
   function renderBattle(view: BattleView) {
     let metersAnimating = false;
-    view.fighters.forEach((fighter, side) => {
+    if (!view.hitStop) view.fighters.forEach((fighter, side) => {
       const meters = damageMeters[side];
       const hpAnimating = meters.hp.update(fighter.hp, gameTime);
       const ahpAnimating = meters.ahp.update(fighter.ahp, gameTime);
       metersAnimating ||= hpAnimating || ahpAnimating;
     });
+    showGuide(view);
+    renderPhaseBanner(view);
     const animating = view.phase === 'reveal' || view.phase === 'reasoning';
     const timed = (view.phase === 'declaration' || view.phase === 'execution') && Number.isFinite(view.remaining);
     const remaining = app.querySelector('#remaining');
@@ -297,7 +316,7 @@ function setup() {
     if (skip) skip.hidden = !animating;
     const step = view.phase === 'reasoning' ? Math.floor(view.reasoningElapsed / view.thinkingUI.reasoningStepMs) : -1;
     const snapshot = JSON.stringify([view.phase, view.turn, view.picked, view.confirmed, view.selection,
-      view.declarations, view.result?.turn, view.expired, step]);
+      view.declarations, view.result?.turn, view.expired, view.revealRotating, view.hitStop, step]);
     if (snapshot === lastRender) return metersAnimating;
     lastRender = snapshot;
     $('#turn').textContent = view.maxTurn === null ? `${view.turn} / 上限なし` : `${view.turn} / ${view.maxTurn}`;
@@ -350,8 +369,24 @@ function setup() {
       }
     }
     renderArena(app, view);
-    showGuide(view);
     return metersAnimating;
+  }
+
+  function renderPhaseBanner(view: BattleView) {
+    const banner = $<HTMLElement>('.phase-banner');
+    const inputPhase = view.phase === 'declaration' || view.phase === 'execution';
+    if (!inputPhase || app.querySelector('#demo-guide[open]')) {
+      if (!banner.hidden) banner.hidden = true;
+      return;
+    }
+    const key = `${view.turn}:${view.phase}`;
+    if (key !== phaseBannerKey) {
+      phaseBannerKey = key;
+      phaseBannerUntil = view.time + view.thinkingUI.phaseBannerMs;
+      banner.textContent = view.phase === 'declaration' ? '宣言' : '実行';
+    }
+    const hidden = view.time >= phaseBannerUntil;
+    if (banner.hidden !== hidden) banner.hidden = hidden;
   }
 
   function showGuide(view: BattleView) {

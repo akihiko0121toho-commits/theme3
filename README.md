@@ -8,6 +8,8 @@
 
 基本の三すくみ、スタミナとチェイン、陰陽展開と五行転回を試せます。相手の宣言と実行の履歴、宣言順守率を読み合いに使えます。五行属性と旋回拡収は開発版で扱います。リザルトでは双方の各ターンの宣言・実行と判定を確認できます。
 
+通常戦闘の宣言公開は `thinkingUI.rouletteEnabled` で3周するルーレットと短い回転を切り替えられます。各演出の表示時間は `src/config/parameters.ts` の `thinkingUI` と `resultEffects` で調整します。
+
 提出用の単体HTMLは `node scripts/build-playtest.mjs --demo` で生成します。開発版の操作と設定は以下を参照してください。
 
 ### GitHub Pages での公開
